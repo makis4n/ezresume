@@ -2,7 +2,7 @@
 
 Date: 2026-10-21 · Status: accepted, approved by the owner on 27 October 2026 with the plan for
 milestone 5 (docs/milestone-5.md); the owner approves them with the plan, and each is named again in
-the pull request that adds it
+the pull request that adds it; amended by 0110: one runtime dependency, the editor's font
 
 ## Context
 

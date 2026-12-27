@@ -24,7 +24,9 @@ it is a proposal. The ones that spend money, need an account only the owner can 
 the project are the owner's, gathered under "What the owner settles" with a recommendation each.
 As in milestones 3 and 4, the work stops at the plan: this file and its decision records are
 merged, and the owner approves them before a build starts. The owner approved them on 27 October
-2026, with decisions 0101 to 0108 and their dependencies, and settled the questions below.
+2026, with decisions 0101 to 0108 and their dependencies, and settled the questions below. Item 20,
+how the editor looks, was added on 27 December 2026, once the owner had chosen the look (decision
+0110).
 
 ## What the owner settles
 
@@ -439,6 +441,11 @@ Decision 0107.
 
 The plan's word, made a list. Each entry says how it is checked.
 
+- **How the editor looks** (decision 0110). Today it has no visual design: no stylesheet, and the
+  browser's own buttons and text. The owner chose one look in two modes, light and dark, in
+  Instrument Sans with a blue accent, from mockups of the documents list and the editor; the other
+  screens follow it. The page stays white in both, since it shows what prints. Item 20 builds it,
+  and its "Done when" says how it is checked.
 - **The editor's own dialogs** in place of the browser's: deleting a document
   (`editor/DocumentList.tsx`) and removing a section (`editor/Panel.tsx`) ask through the
   browser's `confirm`, which some people read as an error and which freezes browser automation.
@@ -485,6 +492,8 @@ The plan's word, made a list. Each entry says how it is checked.
   PDF; a signed-out first load still makes no request to the account service and fetches neither
   its client nor Turnstile.
 - **The quality number** is defined and published in `docs/import-quality.md`.
+- **Every screen has the look of decision 0110**, in light and in dark, following the device's
+  setting until the person picks one.
 - **CI is green on `main`**, and nothing reaches production but through the three workflows.
 - **A person never sees LaTeX or a service's own text**, in any screen, page or email.
 - **The privacy and licences pages** are online, in words the owner approved.
@@ -513,7 +522,11 @@ The plan's word, made a list. Each entry says how it is checked.
 Stage 0 brings CI back. Stage 1 puts the editor online, stage 2 the accounts, stage 3 the quality
 number, stage 4 the polish, and stage 5 checks it all and launches. After item 1, stages 1, 2 and
 3 need little of each other: stage 2 takes the domain and the privacy page from stage 1, so the
-three can run side by side, each waiting on the owner's part.
+three can run side by side, each waiting on the owner's part. Item 20, in stage 4, is best started
+right after item 1: it waits on nothing of the owner's, and the screens that items 4, 6, 9 to 12
+and 16 add are then built in the look once, not restyled. None of them waits for it; a screen that
+lands first is restyled by item 20. It is numbered last because records name items 1 to 19 by
+their numbers.
 
 ### Stage 0. CI back
 
@@ -608,6 +621,22 @@ three can run side by side, each waiting on the owner's part.
 
 ### Stage 4. Polish
 
+20. [ ] **How the editor looks.** Decision 0110, in a few pull requests, none of which changes what
+    the editor does beyond what the decision lists:
+    1. the colours, the font, the two modes and their switch, and the documents list with its import
+       box;
+    2. the editor: its bar, the side panel's two tabs, and the frame around the page;
+    3. every other screen: signing in and the account, an import's progress and report, the question
+       about a PDF's text and the PDF's review, the retype, and the messages.
+
+    Done when every screen is in the look in both modes, with screenshots of each in the pull
+    requests that the owner approved; a unit test holds each pair of text and ground colours at
+    4.5:1 and each outline at 3:1, in both modes; DOM tests show the mode following the device, and
+    a choice kept over a reload; every control works from the keyboard with its focus ring showing;
+    no component's source names a colour of its own, but for the resume's own accent colours; the
+    page and overlay tests pass unchanged, a three-line bullet opened in the browser on each
+    built-in template still sits within a pixel of the page, and an edit is on the page within
+    section 4.3's targets.
 16. [ ] **The editor's own dialogs, and the messages when something online is down.** Done when the
     tests the polish list names pass.
 17. [ ] **The template gate.** Decision 0031's gate, which the owner agreed to. Done when
@@ -616,8 +645,8 @@ three can run side by side, each waiting on the owner's part.
 18. [ ] **Three browsers.** By hand on the hosted site, in current desktop Chrome, Firefox and
     Safari: each built-in template made, edited and downloaded, a `.tex` import, a PDF import with
     and without the yes, each way of signing in, a document opened in a second browser, an account
-    deleted. What fails is fixed here, or in its own pull request if it is large. Done when each
-    browser passes every step.
+    deleted; and every screen looked at in light and in dark. What fails is fixed here, or in its
+    own pull request if it is large. Done when each browser passes every step.
 
 ### Stage 5. Launch
 
@@ -646,8 +675,9 @@ three can run side by side, each waiting on the owner's part.
 | 15 The number, published | small | 1 |
 | 16 Dialogs and messages | small | 1 |
 | 17 The template gate | small to medium | 1 |
-| 18 Three browsers | medium | 6, 8 to 11 |
+| 18 Three browsers | medium | 6, 8 to 11, 20 |
 | 19 The milestone, proven | small | all |
+| 20 How the editor looks | large | 1 |
 
 ## Decisions this milestone makes
 
@@ -670,6 +700,8 @@ the rest is proposed and approved with the plan.
 - **0106. Caps per account**: what is capped and where, with the numbers item 12 measures.
 - **0107. The import's quality number**: the success rate, published in `docs/import-quality.md`.
 - **0108. Milestone 5's dependencies.**
+- **0110. How the editor looks**, added on 27 December 2026: one look in light and dark, its font
+  and colours, the layout of its two main screens, and plain CSS.
 
 Items 5, 13 and 19 add records of their own: the providers measured from Cloudflare, the sign-in
 service's ways of telling, and the milestone measured. Item 12 completes decision 0106 with the
@@ -677,11 +709,13 @@ caps' numbers.
 
 ## Dependencies
 
-Decision 0108. The owner approves these with the plan; each pull request that adds one names it.
+Decisions 0108 and 0110. The owner approves these with the plan; each pull request that adds one
+names it.
 
 | What | Where | Why |
 |---|---|---|
 | `wrangler`, at an exact version, MIT or Apache 2.0 | development dependency of `apps/editor` | deploys the Worker and its assets, and runs them locally with their bindings |
+| `@fontsource-variable/instrument-sans`, at an exact version, SIL Open Font License 1.1 | dependency of `apps/editor` | the editor's font, served with the app |
 | The AWS CLI | GitHub's runners carry it | uploads the engine's files to R2 through its S3 API |
 | Services: the domain, Cloudflare (Workers, R2, Durable Objects, Turnstile), the hosted Supabase project, the mail provider, Google's OAuth client, and launch keys for Anthropic's API and the school's gateway | the owner's accounts | what the milestone puts online |
 
@@ -689,7 +723,8 @@ Already dependencies: `@supabase/supabase-js`; the `supabase` CLI, whose `link`,
 `config push` and `test db --linked` the `database` workflow and item 14 use;
 `@cloudflare/workers-types`; the AI SDK with its Anthropic, Google and OpenAI-compatible providers,
 the Anthropic one added by decision 0109. Not added:
-an analytics or error-reporting library, a Turnstile wrapper, an S3 library, a browser driver, or
+an analytics or error-reporting library, a CSS framework, a component library or an icon package, a
+Turnstile wrapper, an S3 library, a browser driver, or
 a GitHub Action for `wrangler` or the Supabase CLI, which run as pinned development dependencies
 through pnpm.
 
@@ -754,8 +789,12 @@ through pnpm.
 - **The engine's licences.** The editor hands every visitor BusyTeX's build of programs under the
   GPL. The licences page names the sources of the exact release it ships, and the owner reads the
   obligation once, as section 8.4 asks.
+- **The new look moves the text on the page.** The overlay matches TeX's lines to a pixel, and a
+  style inherited from the editor's stylesheet would shift it without failing a type check. The page
+  is kept apart from that stylesheet (decision 0110), and item 20 measures the overlay again on each
+  built-in template.
 - **Shared editor surface.** The checker's milestone 2 adds a check page to the editor's header and
-  panels, which items 9, 10, 11 and 16 also change; whichever lands second rebases.
+  panels, which items 9, 10, 11, 16 and 20 also change; whichever lands second rebases.
 
 ## What the owner does
 
@@ -781,6 +820,7 @@ through pnpm.
   and secret in Actions secrets.
 - **Item 14**: runs the hosted proof's script on their own machine with the service key, which
   never leaves it.
+- **Item 20**: approves the look of each screen from its pull request's screenshots.
 - **Launch day** (item 19): shares the address as question 7 says. The project stays on Free.
 - **May revise the plan page**, docs/editor-plan.md, where this milestone departs from it: section
   8.1's hosting row (one Worker for the app and its route, its rate limit in a Durable Object, the
