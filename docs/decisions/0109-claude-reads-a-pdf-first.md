@@ -5,11 +5,11 @@ Date: 2026-10-21 · Status: accepted, the owner's decision of 21 October 2026, "
 
 ## Context
 
-The route that labels a PDF's lines asks SoCLaaS, the school's gateway, for `qwen3.8:27b`
-(decisions 0036, 0044 and 0056), and the milestone 5 plan keeps it for launch (0103). The owner has
-$200 of Anthropic API credit and wants it to serve the project without giving up the gateway. They
-asked for Claude first and SoCLaaS behind it, with Haiku 5.5 and Sonnet 5.5 measured the way the
-gateway's model was (decision 0059).
+The route that labels a PDF's lines asks SoCLaaS, the school's gateway, for `qwen3.8:27b` (decisions
+0036, 0044 and 0056), and the milestone 5 plan keeps it for launch (0103). The owner has prepaid
+Anthropic API credit and wants it to serve the project without giving up the gateway. They asked for
+Claude first and SoCLaaS behind it, with Haiku 5.5 and Sonnet 5.5 measured the way the gateway's
+model was (decision 0059).
 
 ## Decision
 
@@ -69,8 +69,8 @@ layout's, not the labels'.
 - A request that falls back is sent twice, once to each provider; the route counts its characters
   once, as before.
 - Anthropic's API, not only the school's gateway, now receives the text of the lines of a PDF whose
-  owner said yes. The owner set aside what the gateway keeps (0103); what Anthropic's API keeps is
-  set aside likewise, and the consent promises only what the editor's own service does.
+  owner said yes. What either keeps is not established (0103), and the consent promises only what
+  the editor's own service does.
 - The milestone 5 plan's provider (0103 and its question 2) said SoCLaaS alone; the plan's own
   pull request, #150, brings it into line with this record.
 - The route can be put back on the gateway alone by leaving `ANTHROPIC_API_KEY` unset.

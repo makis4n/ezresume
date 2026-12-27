@@ -386,8 +386,8 @@ nine with this plan on 3 October 2026, having given the fourth and the fifth ear
   service which receives it writes it to no cache and no log, and that a test holds each.
 - **The hosted model is the school's during development**, starting from the model decision 0044
   chose for naming, which item 3 measures on this task. Who provides it at launch stays where the
-  plan has it (section 8.3): the school's leave for real people's resumes, or a paid service whose
-  terms rule out training on what it is sent.
+  plan has it (section 8.3): the school's service, or a paid service whose terms rule out training
+  on what it is sent.
 - **A PDF import promises the content, not the look.** The review screen says so before the person
   creates the document.
 - **Imports made by the first pass are not migrated.** The editor is not online, so they exist only
@@ -438,8 +438,8 @@ nine with this plan on 3 October 2026, having given the fourth and the fifth ear
   back to rules, and the review saying which read the PDF.
 - **An open route that calls a model invites abuse.** The rate limit comes with item 13. A bot
   check and the hosting itself are milestone 5's.
-- **The provider at launch is unsettled.** The school's service needs the school's leave before it
-  reads real people's resumes; a paid service costs money for each import.
+- **The provider at launch is unsettled.** It is the school's service or a paid one, which costs
+  money for each import.
 - **A silent mistake in a PDF import is worse than a locked part.** A merged date or a bullet filed
   under the wrong entry reads as fine. The word count catches a drop, the flags point at doubt, and
   everything is editable afterwards, which is the remedy.

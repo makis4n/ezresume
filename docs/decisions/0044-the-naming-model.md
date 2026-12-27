@@ -236,9 +236,8 @@ best of the three.
   its slowest, needs 104 to 164 s: it likely ends in a 502 once its first part is filed, and a
   second import of it asks only the rest and completes it. That is open for the naming service, its
   limit, a limit a part, or parts streamed to the browser, not for this item.
-- **What stays open.** A real import's latency in the browser, which item 19 measures; and the
-  launch's leave from the school (milestone 5), with Gemini's paid tier as the fallback (decision
-  0036).
+- **What stays open.** A real import's latency in the browser, which item 19 measures; and who
+  answers at launch (milestone 5), with Gemini's paid tier as the fallback (decision 0036).
 - **The gateway can be down.** On 2026-10-01 its authentication backend failed every call for
   some hours; the benchmark stops after three documents in a row and asks only what is missing
   when run again, and the naming service answers a request its cache answers whole, and 502 for

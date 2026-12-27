@@ -485,7 +485,7 @@ pull request that acts on it. The first two the owner settled on 26 September.
   models are open ones of 27 to 35 billion parameters, not frontier models, so the editable rate
   may come out lower than a larger model's would, and the locked fallback takes what they miss.
   Only definitions ever leave, whichever provider answers: Gemini's free tier may train on
-  inputs, and SoCLaaS is the school's service, so the launch either has the school's leave or
+  inputs, and SoCLaaS is the school's service, so the launch either stays on it or
   moves to Gemini's paid tier (plan section 8.3).
 - **Licences.** The corpus is never redistributed and the answers name macros only. The shared
   cache keeps, with each answer, the stripped definitions it was given, for the audit plan

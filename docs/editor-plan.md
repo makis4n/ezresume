@@ -252,7 +252,7 @@ Of the two ways in, only a PDF import sends resume content, and only once the pe
 
 A `.tex` import asks no model. A language model now has one job: once the person has agreed, it says what each line of a PDF is, a name, a contact, a section's heading, an entry's head, a date, a place, a bullet or running text, as one role from a closed list so that a reply is valid by construction. Rules always do the geometry before it, the lines, columns, bullets and reading order, and rules give the roles instead for a person who has not agreed, or whenever the service fails, replies in the wrong form or runs past its time budget. The review says which read the PDF, and everything stays editable afterwards.
 
-The model is the school's during development, served free through the School of Computing's gateway for its students and staff, starting from the one chosen for naming (decision 0044). Who provides it at launch stays open, as section 8.3 has it, and is settled before launch: the school's service needs the school's leave before it reads real people's resumes, and a paid service, which costs money for each import, must have terms that rule out training on what it is sent. No model is called in continuous integration, and no resume of the corpus is given to one.
+The model is the school's during development, served free through the School of Computing's gateway for its students and staff, starting from the one chosen for naming (decision 0044). Who provides it at launch stays open, as section 8.3 has it, and is settled before launch: the school's service, or a paid one, which costs money for each import and must have terms that rule out training on what it is sent. No model is called in continuous integration, and no resume of the corpus is given to one.
 
 A `.tex` import costs only compiles, the probe's and the checks', with a progress display that names each step; on pdfTeX it stays under 8 seconds on Jake's Resume's own sample, the other families reported. A PDF read by rules takes under a second, and the model's reading has a budget of 15 seconds, after which the rules answer. Section 4.3 holds the targets the owner set on 4 October 2026, and docs/milestone-3-overhaul.md the rest.
 
@@ -320,13 +320,13 @@ As a personal project, nothing until there are real users. Every part is open so
 | Cloudflare R2, file storage | 10 GB, downloads free | Past 10 GB; a card on file may be asked for to switch it on |
 | Cloudflare KV, the model endpoint's rate limit | Generous daily limits | Not at this scale |
 | Supabase, sign-in, saved resumes and originals | Small database, 1 GB of storage that originals count against, 5 GB of downloads a month; a project pauses after a week idle | $25 a month to stop the pausing or grow; a cap per account on originals is milestone 5's to decide |
-| The school's model gateway, during development | Free to its students and staff, within each key's daily limits | Never; reading real people's resumes on it needs the school's leave |
+| The school's model gateway, during development | Free to its students and staff, within each key's daily limits | Never |
 | A paid model service, if the launch takes one | None that fits: a free tier may train on what it is sent | For each PDF it reads, at 1,100 to 3,400 tokens in and 120 to 580 out (decision 0051) |
 | GitHub Actions, corpus runs started by hand | 2,000 minutes a month on private repos, unlimited on public | Not at this scale |
 | A custom domain | None; a free subdomain is provided | About $10 a year, optional |
 | React, ProseMirror, unified-latex, the engines, the fonts | Open source | Never |
 
-The first two milestones need no services at all: the spike and the curated editor run on a laptop. The server appears when a PDF import needs the model, and accounts come after that. One caution: a free tier may let its provider use what it is sent to improve its models, and a PDF import sends a resume's text once the person agrees. So the provider at launch must be the school's, with its leave, or a paid service whose terms rule that out.
+The first two milestones need no services at all: the spike and the curated editor run on a laptop. The server appears when a PDF import needs the model, and accounts come after that. One caution: a free tier may let its provider use what it is sent to improve its models, and a PDF import sends a resume's text once the person agrees. So the provider at launch must be the school's, or a paid service whose terms rule that out.
 
 ### 8.4 The hard parts of the stack
 
@@ -370,7 +370,7 @@ Each one is marked the way TeX marks an overfull line, and each carries its miti
 - **A ported template's licence is misread.** Confirm each licence before porting, rename anything under LPPL, and keep attribution in the package.
 - **Style controls throw away the precompiled format.** A control that changes the preamble would force a new format, which takes seconds. Controls are applied after the point where the format is saved, so a change is one ordinary compile, and font size, the one setting some classes fix at load time, gets one saved format per size.
 - **A PDF is read wrongly and looks right.** A merged date or a bullet filed under the wrong entry reads as fine, whether the model or the rules labelled it. Every word read is counted against the resume built, doubtful lines are flagged, the review shows the PDF beside what was read, and everything stays editable afterwards. Rules read 68.8% of fields on the two invented layouts held out from their tuning, and read two columns whose lines share baselines as a table; both are accepted (decision 0066).
-- **Model terms allow training on inputs.** Providers' free tiers often reserve that right, and a PDF import sends a resume's text. No resume of the corpus is ever given to a model, and the provider at launch is the school's with its leave or a paid service whose terms rule training out, checked before launch.
+- **Model terms allow training on inputs.** Providers' free tiers often reserve that right, and a PDF import sends a resume's text. No resume of the corpus is ever given to a model, and the provider at launch is the school's or a paid service whose terms rule training out, checked before launch.
 
 ## 11. Deferred decisions
 
@@ -378,7 +378,7 @@ Parked on purpose. None of them blocks version one, and each is cheaper to decid
 
 - In-page structure editing, such as dragging entries around the typeset page.
 - Template switching with content preserved; the canonical model already supports it.
-- Who provides the model that labels a PDF's lines at launch: the school's, with its leave to read real people's resumes, or a paid service whose terms rule out training on what it is sent.
+- Who provides the model that labels a PDF's lines at launch: the school's, or a paid service whose terms rule out training on what it is sent.
 - Overleaf link intake.
 - LuaTeX support.
 - Non-Latin scripts and the font story they need.

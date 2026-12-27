@@ -45,7 +45,7 @@ tell the candidates apart; the naming service gives a call two minutes (decision
   reasoning is what may press the two-minute limit on a full part. The key's catalog also lists
   `qwen3.6:27b`, not in the guide's, which item 18 may add.
 - A key belongs to one SoC account, and every import that misses the cache counts against it.
-  The public launch (milestone 5) needs the school's leave to run the naming service on it, or
-  moves to Gemini's paid tier.
+  Who answers at the public launch is milestone 5's to settle, with Gemini's paid tier as the
+  fallback.
 - A key set as `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY` now does nothing; the dev
   server says it serves the cache alone.
