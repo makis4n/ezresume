@@ -44,13 +44,9 @@ a session token change the password.
   form. An account made by the email link alone, or left without a password, signs in by email link.
 - The trigger is the first migration that touches `auth.users`; it is tested with pgTAP and by the
   integration tests that replay both ways of taking over an address.
-- Three ways to tell which addresses have accounts remain, all in Auth's own answers, which no
-  setting changes: its sign-up answer for an existing account comes with no identities, an empty
-  role and no metadata, Auth's own obfuscation, where a new address's has one identity and the role
-  `authenticated`; its answer for an address that was sent a sign-in or reset link carries
-  `recovery_sent_at`; and a second reset for a known address asked within `max_frequency` is
-  refused while one for an unknown address is not. The editor says so honestly rather than hide a
-  failure. Milestone 5 checks whether the hosted Auth's version closes them.
+- Some of Auth's own replies still differ between an address with an account and one without, which
+  no setting changes. The editor shows both the same message where it can, and says so honestly
+  rather than hide a failure. Milestone 5's item 13 checks each on the hosted Auth.
 - The current password is still checked only by the editor. A stolen session token less than a day
   old can change the password, which `secure_password_change` does not prevent; such a token can
   already read and delete the account's documents.

@@ -6,13 +6,13 @@ after launch, the Singapore region and Resend for mail; extends 0089, 0094, 0096
 
 ## Context
 
-Milestone 4 built accounts against the local stack alone (decision 0089) and left to milestone 5
-the hosted project, a mail sender, Google, a bot check on signing up, the leaked-password check, a
-second look at the replies that tell which addresses have accounts, and the extra session a
-password change leaves (decisions 0094, 0099 and 0100). The hosted service is not the local one:
-its own sender mails only the project's team, two an hour; a Free project pauses after a week of
-low activity and keeps no backups; the leaked-password check is Pro's; and Google shows an app's
-name only after brand verification.
+Milestone 4 built accounts against the local stack alone (decision 0089) and left to milestone 5 the
+hosted project, a mail sender, Google, a bot check on signing up, the leaked-password check, a
+second look at the sign-in service's replies, and the extra session a password change leaves
+(decisions 0094, 0099 and 0100). The hosted service is not the local one: its own sender mails only
+the project's team, two an hour; a Free project pauses after a week of low activity and keeps no
+backups; the leaked-password check is Pro's; and Google shows an app's name only after brand
+verification.
 
 ## Decision
 
@@ -61,9 +61,9 @@ name only after brand verification.
   password, is signed out at once once the new password is set, revoking its refresh token. If
   the hosted service's version checks a current password itself, the change uses that and signs
   in no second time.
-- **The three ways to tell which addresses have accounts** (decision 0099) are checked on the
-  hosted service; each is closed there, or accepted in a record with the bot check and the rate
-  limits as its guard.
+- **The sign-in service's replies** that decision 0099 leaves open are checked on the hosted
+  service; each is closed there, or accepted in a record with the bot check and the rate limits as
+  its guard.
 - **Proven before anyone but the owners signs up**: `supabase test db --linked` runs the
   database's tests against the hosted project, each rolled back; decision 0093's API test runs
   from the owner's machine with two throwaway accounts made with the service key, which never

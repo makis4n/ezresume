@@ -76,8 +76,8 @@ approved it on 3 October 2026.
   runs past its time budget, rules do it.
 - The hosted model is the school's during development, on its SoCLaaS gateway, starting from the
   model decision 0044 chose for naming. Who provides it at launch stays where the plan has it
-  (section 8.3): the school's service, with the school's leave to read real people's resumes, or a
-  paid service whose terms rule out training on what it is sent.
+  (section 8.3): the school's service, or a paid service whose terms rule out training on what it is
+  sent.
 - The choices set aside: a model the browser carries, which reaches only desktop Chrome on a
   capable machine; a model the editor ships, which costs each person a download of about 700 MB;
   and rules alone, which stay as the fallback.
@@ -129,9 +129,8 @@ approved it on 3 October 2026.
   built.
 - **The hosted reading depends on a service** that can be down or slow, hence the time budget, the
   fall back to rules, and the review saying which read the PDF.
-- **The provider at launch is unsettled.** The school's service needs the school's leave before it
-  reads real people's resumes, and a paid service costs money for each import. The owner settles
-  it before launch.
+- **The provider at launch is unsettled.** It is the school's service or a paid one, which costs
+  money for each import. The owner settles it before launch.
 - **The plan page changes with this record**: the canonical model's key term, the template
   switching row, the document state row and section 5.2; section 6's steps 4 and 5 and sections
   6.1 to 6.4; the scope lines of sections 4.1 and 4.2; and milestone 3's entry in section 9.

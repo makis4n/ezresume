@@ -39,16 +39,14 @@ Only the domain's name is still to come, and the items that wait on it say so.
    so the engine's files need a custom domain in the same Cloudflare account. And Google shows an
    app's name on its consent screen only after brand verification, which needs a home page and a
    privacy page on a domain the owner has verified in Google's Search Console.
-2. **Who reads a PDF's lines at launch**, the plan's open question (sections 6.4 and 11).
-   **Settled by the owner on 21 October 2026: Claude first, the school's gateway behind it**
-   (decision 0109). Anthropic's Claude Haiku 5.5 reads a PDF's lines, and SoCLaaS, the school's
-   gateway, with `qwen3.8:27b`, reads them when Claude gives no answer. Haiku read 95.7% of fields
-   right on invented resumes from other tools, as `qwen3.8:27b` did (decisions 0064 and 0109), at
-   about 2 s a call; it is paid from the owner's $200 of Anthropic API credit, well under a tenth
-   of a cent a PDF, and the gateway bills nothing. Both run in development. The owner chose the
-   gateway alone first, the same day, and put Claude in front of it to spend the credit. The owner
-   set aside what either provider keeps, and the school's leave that section 6.4 asks for, so
-   neither waits for launch. Workers AI is not used.
+2. **Who reads a PDF's lines at launch**, the plan's open question (sections 6.4 and 11). **Settled
+   by the owner on 21 October 2026: Claude first, the school's gateway behind it** (decision 0109).
+   Anthropic's Claude Haiku 5.5 reads a PDF's lines, and SoCLaaS, the school's gateway, with
+   `qwen3.8:27b`, reads them when Claude gives no answer. Haiku read 95.7% of fields right on
+   invented resumes from other tools, as `qwen3.8:27b` did (decisions 0064 and 0109), at about 2 s a
+   call; it costs well under a tenth of a cent a PDF, from prepaid credit, and the gateway bills
+   nothing. Both run in development. The owner chose the gateway alone first, and put Claude in
+   front of it the same day. Workers AI is not used.
 3. **Supabase's plan.** Recommended: Free while the milestone builds, Pro ($25 a month, its spend
    cap on) from launch day. A Free project pauses after a week of low activity and signs nobody in
    until the owner resumes it; it keeps no backups, so one mistake loses people's documents for
@@ -85,7 +83,7 @@ What it costs on the owner's choices:
 |---|---|---|
 | The domain | about $10 a year | at once |
 | Cloudflare: the Worker, R2, the cache, Turnstile | nothing | past 100,000 requests a day to the reading route, or 10 GB of files |
-| Anthropic's API, Claude Haiku 5.5 | well under a tenth of a cent a PDF, from the owner's $200 of credit | the credit is prepaid, with auto-reload off: once it is spent, the gateway reads alone |
+| Anthropic's API, Claude Haiku 5.5 | well under a tenth of a cent a PDF | the credit is prepaid, with auto-reload off: once it is spent, the gateway reads alone |
 | SoCLaaS, the school's gateway, behind Claude | nothing | never; the launch key's own limits cap a day's reading |
 | Supabase, on Free | nothing | never; the owner chooses again if the Free plan's limits are reached |
 | Resend | nothing up to 100 emails a day | $20 a month past them |
@@ -120,11 +118,11 @@ What it costs on the owner's choices:
   (decision 0092). Mail lands in Mailpit. `config.toml` has its SMTP and CAPTCHA blocks still
   commented out and no Google block, and its email templates link straight to the service's own
   address.
-- **Left open by milestone 4** (decisions 0094, 0095, 0099 and 0100): Google sign-in and deleting
-  an account, both designed; a real mail sender; the hosted project; "Three ways to tell which
-  addresses have accounts", which no setting closed locally; and the extra session a password
-  change leaves on the server: the change signs in afresh with the current password, "which
-  leaves one more session on the server until it lapses; nothing keeps its tokens."
+- **Left open by milestone 4** (decisions 0094, 0095, 0099 and 0100): Google sign-in and deleting an
+  account, both designed; a real mail sender; the hosted project; a second look at the sign-in
+  service's replies on the hosted project; and the extra session a password change leaves on the
+  server: the change signs in afresh with the current password, "which leaves one more session on
+  the server until it lapses; nothing keeps its tokens."
 - **CI last ran on `main` at e6d2099** (#140). From about 01:00 UTC on 21 October 2026 GitHub
   Actions has refused every job ("recent account payments have failed or your spending limit
   needs to be increased"). Milestone 4's items 3 and 6 passed on their pull requests but never ran
@@ -157,12 +155,10 @@ What it costs on the owner's choices:
   `functions/README.md`). A SQLite-backed Durable Object on the free plan, with the counting done
   inside it, is the "stronger limit" decision 0028 asked this milestone for (decision 0103).
 - **The providers at launch are settled: Claude first, the school's gateway behind it.** Sections
-  6.4 and 11 leave it open between the school's gateway, with its leave, and a paid service whose
+  6.4 and 11 leave it open between the school's gateway and a paid service whose
   terms "rule out training on what it is sent". The owner chose the gateway on 21 October 2026,
-  then, the same day, put Claude in front of it to spend $200 of Anthropic API credit (decision
-  0109). The school's leave and what either provider keeps are set aside, so no leave is sought
-  and the consent goes on promising only what the editor's own service does
-  (`src/pdf/consent.ts`, decision 0103).
+  then, the same day, put Claude in front of it (decision 0109). The consent goes on promising only
+  what the editor's own service does (`src/pdf/consent.ts`, decision 0103).
 - **The engine stays BusyTeX's release**, as the owner chose (question 6). Section 8.1's TeX
   engines row says the engines are built "from TeX Live sources", and milestone 2 left that build
   to this milestone.
@@ -254,12 +250,11 @@ Decision 0103, which extends decisions 0028, 0047 and 0056.
 
 - **Claude reads first, the school's gateway behind it** (decision 0109): Claude Haiku 5.5, and
   SoCLaaS's `qwen3.8:27b` when Claude fails or answers in a wrong form within the same 14 s, both
-  with their thinking off, as in development. The owner chose this on 21 October 2026 and set
-  aside what either provider keeps. Both read 95.7% of fields right on the invented resumes from
-  other tools; Haiku is paid from the owner's $200 of Anthropic API credit, and the gateway bills
-  nothing. The owner also set aside the school's leave that section 6.4 asks for. The launch has
-  keys of its own, so development never spends the launch's allowance, and the Claude credit is
-  prepaid with auto-reload off, so once it is spent the gateway reads alone.
+  with their thinking off, as in development. The owner chose this on 21 October 2026. Both read
+  95.7% of fields right on the invented resumes from other tools; Haiku is paid from prepaid credit,
+  and the gateway bills nothing. The launch has keys of its own, so development never spends the
+  launch's allowance, and the Claude credit is prepaid with auto-reload off, so once it is spent the
+  gateway reads alone.
 - **Measured from where it will run** (item 5). The reading's accuracy is measured already
   (decisions 0064 and 0109); what launch changes is the caller. Item 5 checks that Claude and the
   gateway each answer the Worker from Cloudflare's network, times the invented sets through each
@@ -353,9 +348,9 @@ Decision 0104, which extends decisions 0089, 0094, 0096 and 0099.
   to prove the current password is signed out at once, revoking its refresh token, so nothing is
   left on the server to lapse. If the hosted service checks a current password itself, the change
   uses that and signs in no second time.
-- **Telling which addresses have accounts** (decision 0099's three ways): checked again on the
-  hosted service in item 13. Each is closed there, or accepted in a record with the bot check and
-  the rate limits as its guard.
+- **The sign-in service's replies** (decision 0099) are checked again by item 13 on the hosted
+  service. What is found is closed there, or accepted in a record with the bot check and the rate
+  limits as its guard.
 - **Proven on the hosted project before anyone but the owners signs up** (item 14).
   `supabase test db --linked` runs the database's own tests against it, each rolled back.
   Decision 0093's API test runs from the owner's machine against the hosted address, with two
@@ -589,10 +584,10 @@ three can run side by side, each waiting on the owner's part.
 12. [ ] **The caps.** Measures, then completes decision 0106 with the numbers, then enforces them.
     Gets an adversarial review. Done when pgTAP refuses a document past the count and a file past
     the total, each for the caller alone, and a DOM test shows the message.
-13. [ ] **The sign-in service's loose ends.** The extra session closed, and decision 0099's three
-    ways to tell which addresses have accounts checked on the hosted project. Gets an adversarial
-    review. Done when an integration test shows a password change leaving no other session, and a
-    record says what became of each of the three ways.
+13. [ ] **The sign-in service's loose ends.** The extra session closed, and the replies that
+    decision 0099 leaves open checked on the hosted project. Gets an adversarial review. Done when
+    an integration test shows a password change leaving no other session, and a record says what
+    became of each reply.
 14. [ ] **Accounts proven on the hosted project.** By hand, before anyone but the owners signs up,
     as decision 0104 says, with a script that reads the hosted address and the service key from the
     environment and is never run in CI. Done when the pull request records the run: the database's
@@ -701,16 +696,15 @@ through pnpm.
   change to stored data migrates it, with a test (decision 0102).
 - **The school's gateway is not a service built for the public.** It serves the school's students
   and staff, its sign-in failed every call for some hours on 1 October 2026 (decision 0044), and
-  each key has its limits. The school has not been asked to agree, and what the gateway keeps is
-  not established; the owner set both aside. Claude reads first, so the gateway reads only what
-  Claude does not answer; the daily ceiling stays under the launch key's limits, the consent names
-  it, and no corpus resume is ever sent to it. If the school objects or withdraws the key, Claude
-  reads alone, and once the credit is spent too, the rules read every PDF until the owner chooses
-  again.
-- **Anthropic's API is paid, and keeps what it keeps.** The $200 credit is prepaid with auto-reload
-  off, so it cannot be overspent: once it is spent, Claude's calls fail and the gateway reads
-  alone. What Anthropic keeps of the text is not established either, and the owner set it aside;
-  the consent names Anthropic, and no corpus resume is ever sent to it.
+  each key has its limits. What the gateway keeps is not established. Claude reads first, so the
+  gateway reads only what Claude does not answer; the daily ceiling stays under the launch key's
+  limits, the consent names it, and no corpus resume is ever sent to it. If the key stops working,
+  Claude reads alone, and once the credit is spent too, the rules read every PDF until the owner
+  chooses again.
+- **Anthropic's API is paid, and keeps what it keeps.** The credit is prepaid with auto-reload off,
+  so it cannot be overspent: once it is spent, Claude's calls fail and the gateway reads alone. What
+  Anthropic keeps of the text is not established either; the consent names Anthropic, and no corpus
+  resume is ever sent to it.
 - **Costs run away.** The bot check comes before anything is counted or sent; the per-address
   limits and the daily ceiling bound Claude's spend and the gateway's use; the Claude credit is
   prepaid, with auto-reload off; the caps bound
@@ -746,8 +740,7 @@ through pnpm.
   October 2026, and `ubuntu-latest` moves to Ubuntu 26 from 19 October 2026. The same commands run
   by hand (decision 0102), and item 1 pins `ubuntu-24.04` if the stack breaks on the new image.
 - **The hosted service is not the local one**: its version, its limits, its replies. Items 7 and 14
-  rerun sign-in and the two-account proof there, and item 13 checks the replies that tell which
-  addresses have accounts.
+  rerun sign-in and the two-account proof there, and item 13 checks the sign-in service's replies.
 - **Google's brand review stalls** on the `supabase.co` callback, as some have reported. The
   screen then names the project's address, which works; the custom domain is Pro's, so on Free it
   stays that way.
