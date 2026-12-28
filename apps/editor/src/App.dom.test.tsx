@@ -4,7 +4,7 @@ import Dexie from "dexie";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { App, NOT_KEPT, NOT_KEPT_YET } from "./App";
 import { PDF_OFFER } from "./editor/DocumentList";
 import { FIELDS_LOCKED, FIELDS_OPEN } from "./editor/early-import";
 import { MOVE } from "./editor/ImportReport";
@@ -176,6 +176,9 @@ describe("the app's documents screen", () => {
     if (stages.length === 0) await release();
     await settle();
   };
+  /** The bar's line of the document's template and where it is kept. */
+  const where = () => host.querySelector(".bar-what p")?.textContent;
+
   const button = (text: string) =>
     [...host.querySelectorAll("button")].find((each) => each.textContent === text);
 
@@ -220,9 +223,12 @@ describe("the app's documents screen", () => {
     expect(button("Cancel")).toBeDefined();
     expect(button("Documents")).toBeUndefined();
     expect(host.querySelector("aside")?.hasAttribute("inert")).toBe(true);
+    // Nothing of it is in the store, and the bar says so until it is (decision 0110).
+    expect(where()).toContain(NOT_KEPT_YET);
     await release();
     expect(host.textContent).toContain(FIELDS_OPEN);
     expect(host.querySelector("aside")?.hasAttribute("inert")).toBe(false);
+    expect(where()).toContain(NOT_KEPT_YET);
     expect(landing.opened).toEqual([]);
     // The partial outcome lands where the page is: compiled at once, its report above the page with
     // Continue, Stop and the move; kept only on Continue.
@@ -231,13 +237,59 @@ describe("the app's documents screen", () => {
     expect(landing.opened).toEqual([document]);
     expect(button(MOVE)).toBeDefined();
     expect(button("Documents")).toBeUndefined();
+    expect(where()).toContain(NOT_KEPT_YET);
     await act(async () => button("Continue")?.click());
     await settle();
+    expect(where()).toContain("Kept in this browser");
     expect(button("Continue")).toBeUndefined();
     expect(button("Documents")).toBeDefined();
     await act(async () => button("Documents")?.click());
     await settle();
     expect(button("Delete")).toBeDefined();
+  });
+
+  /** An import that has landed and is kept, open. */
+  const kept = async () => {
+    const { page, fields, outcome } = await early();
+    await imported(outcome, [page, fields]);
+    landing.report = { ...PARTIAL, outcome: "succeeded", rate: 0.97, locked: [] };
+    for (let k = 0; k < 3; k++) await release();
+    await settle();
+    expect(where()).toContain("Kept in this browser");
+  };
+
+  it("does not say a change is kept that could not be written", async () => {
+    await kept();
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await typeInFirstRole("Inkwell Press");
+      act(() => landing.events?.page(blank(landing.updated.at(-1))));
+      await act(async () => new Promise((done) => setTimeout(done, SAVE_DELAY + 200)));
+      expect(host.querySelector('main [role="alert"]')?.textContent).toContain(
+        "could not be saved",
+      );
+      expect(where()).toContain(NOT_KEPT);
+      expect(where()).not.toContain("Kept in this browser");
+    } finally {
+      put.mockRestore();
+      quiet.mockRestore();
+    }
+  });
+
+  it("does not say a document is kept here that another tab has deleted", async () => {
+    await kept();
+    const other = new DocumentStore();
+    const [row] = await other.list();
+    if (row === undefined) throw new Error("nothing kept");
+    await other.remove(row.id);
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    await settle();
+    await other.close();
+    expect(host.querySelector('main [role="alert"]')?.textContent).toContain("another tab");
+    expect(where()).not.toContain("Kept");
   });
 
   it("keeps an import open early that succeeds as it lands, its report above the page", async () => {

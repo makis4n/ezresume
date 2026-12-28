@@ -7,12 +7,18 @@
 
 .top:has(.bar) {
   position: sticky;
-  z-index: 2;
+  /* Over whatever lies on the page, the retype's small editor included (`Page.tsx`). */
+  z-index: 3;
   top: 0;
   box-sizing: border-box;
   min-height: 3.75rem;
   max-height: 100vh;
   overflow-y: auto;
+}
+
+/* What the keyboard reaches stops under the bar, not behind it. */
+:root:has(.bar) {
+  scroll-padding-top: calc(var(--top, 3.75rem) + 0.5rem);
 }
 
 /* The bar takes the name's place. */
@@ -80,9 +86,16 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 1rem;
   padding: 2rem 1.5rem 3rem;
+}
+
+/* Centred by its margins, which give way when there is no room: centred by the desk, a page wider
+   than the window would run past its left edge, where nothing scrolls. */
+.editor-desk > .paper {
+  flex: none;
+  width: max-content;
+  margin: 0 auto;
 }
 
 /* What the editor says of the document stands over the page, as wide as it. */
@@ -90,7 +103,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 50rem;
-  margin: 0;
+  margin: 0 auto;
 }
 
 .editor-desk > p {
@@ -111,10 +124,10 @@
 .editor-side {
   flex: none;
   position: sticky;
-  top: 3.75rem;
+  top: var(--top, 3.75rem);
   box-sizing: border-box;
   width: 25rem;
-  height: calc(100vh - 3.75rem);
+  height: calc(100vh - var(--top, 3.75rem));
   overflow-y: auto;
   padding: 1.25rem 1.5rem 3rem;
   border-left: 1px solid var(--line);
@@ -141,5 +154,31 @@
     height: auto;
     border-top: 1px solid var(--line);
     border-left: none;
+  }
+}
+
+/* A narrow window gets the title and its tools on two lines, and its whole height for the page. */
+@media (max-width: 48rem) {
+  :root:has(.bar) {
+    scroll-padding-top: 0;
+  }
+
+  .top:has(.bar) {
+    position: static;
+    max-height: none;
+    padding: 0.5rem 1rem;
+  }
+
+  .bar {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .bar-what {
+    flex: 1 1 10rem;
+  }
+
+  .editor-desk {
+    padding: 1rem 1rem 2rem;
   }
 }

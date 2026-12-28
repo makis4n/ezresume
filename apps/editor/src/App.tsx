@@ -235,6 +235,12 @@ const SHEET = { position: "relative" } as const;
 /** Where a document is kept, with no account to say more of it. */
 const KEPT_HERE = "Kept in this browser";
 
+/** Said of an import that is open before it has landed: closing the tab now loses it. */
+export const NOT_KEPT_YET = "Not kept yet";
+
+/** Said while the latest change could not be written, beside why (`NOT_SAVED`). */
+export const NOT_KEPT = "Latest change not saved";
+
 /** Said while a page takes longer than a moment to come. */
 export const UPDATING = "Updating the page…";
 
@@ -319,9 +325,25 @@ export function App({ account }: { account?: Account | null }) {
   );
   const [sync] = useState(() => (entry === undefined ? undefined : new AccountSync(entry)));
   const [bar, setBar] = useState<HTMLElement | null>(null);
+  const top = useRef<HTMLElement>(null);
+  // How tall the header is, for what stays in view under it: what the account asks and says opens
+  // in the header, which grows by it.
+  useLayoutEffect(() => {
+    const header = top.current;
+    if (header === null || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(() =>
+      root.style.setProperty("--top", `${header.offsetHeight}px`),
+    );
+    watch.observe(header);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty("--top");
+    };
+  }, []);
   return (
     <div className="app">
-      <header className="top">
+      <header ref={top} className="top">
         <span className="top-name">ezresume</span>
         {/* The open document's bar, which the editor puts here in the name's place. */}
         <div ref={setBar} className="top-editor" />
@@ -1595,6 +1617,18 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
    * said here, where it moves nothing: over the page, it would push the page from under the caret.
    */
   const place = synced.places?.get(id);
+  // Only what is so: an import is kept once it has landed (decision 0071), a change that could not
+  // be written is in neither place, and a document another tab or device changed may be gone.
+  const kept =
+    early !== undefined
+      ? NOT_KEPT_YET
+      : unsaved
+        ? NOT_KEPT
+        : stale
+          ? undefined
+          : place === undefined
+            ? KEPT_HERE
+            : PLACE_MARKS[place];
   const topBar = (tools?: ReactNode) => {
     const what = (
       <div className="bar">
@@ -1607,7 +1641,8 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
         <div className="bar-what">
           <h1>{titleOf(present.resume)}</h1>
           <p className="muted">
-            {pkg.name}. {place === undefined ? KEPT_HERE : PLACE_MARKS[place]}
+            {pkg.name}
+            {kept === undefined ? "" : `. ${kept}`}
             <span role="status">{slow && error === undefined ? `. ${UPDATING}` : ""}</span>
           </p>
         </div>

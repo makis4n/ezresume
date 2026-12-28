@@ -82,6 +82,9 @@ describe("the page's build", () => {
       .join("\n");
     expect(css).toMatch(/--text:\s*light-dark\(/);
     expect(css).not.toContain("--lightningcss-");
+    // And its fonts are files, since the hosted policy takes no `data:` address (decision 0101).
+    expect(css).toContain(".woff2");
+    expect(css).not.toContain("data:");
   });
 
   test("the main bundle holds no PDF reader, which a chunk and a worker of its own hold", () => {
