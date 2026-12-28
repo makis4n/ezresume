@@ -1,8 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import "@fontsource-variable/instrument-sans";
+import "./look/look.css";
+import "./editor/Editor.css";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
 import { AccountEntry } from "./account/AccountEntry";
 import { type Account, accountFromEnv } from "./account/account";
 import { AccountSync, type SyncState } from "./account/account-sync";
-import { CHANGED_ON_DEVICE, copiedNotice } from "./account/messages";
+import { CHANGED_ON_DEVICE, copiedNotice, PLACE_MARKS } from "./account/messages";
 import { Controls } from "./editor/Controls";
 import {
   COULD_NOT_MAKE_PDF,
@@ -50,6 +62,7 @@ import {
   type RetypeVerdict,
   retypesOf,
 } from "./editor/retype";
+import { Side } from "./editor/Side";
 import { holdsTyping, useHistoryKeys, type Way } from "./editor/undo";
 import { EngineCancelled, EngineClient } from "./engine/client";
 import type { EngineManifest } from "./engine/manifest";
@@ -65,6 +78,8 @@ import {
   type ImportOutcome,
   type ImportStage,
 } from "./import/run";
+import { Icon } from "./look/Icon";
+import { ModeSwitch } from "./look/ModeSwitch";
 import { FontLibrary } from "./page/fonts";
 import { KEPT_TIPS, Pages } from "./page/Page";
 import { TexLiveIndex } from "./page/texlive";
@@ -80,6 +95,7 @@ import {
   type Flushed,
   type Stored,
   type Summary,
+  titleOf,
 } from "./storage/store";
 import { curated } from "./templates/curated";
 import type { TemplatePackage } from "./templates/package";
@@ -216,6 +232,12 @@ interface Click {
 /** The element the page is drawn in, which the overlay is placed in. */
 const SHEET = { position: "relative" } as const;
 
+/** Where a document is kept, with no account to say more of it. */
+const KEPT_HERE = "Kept in this browser";
+
+/** Said while a page takes longer than a moment to come. */
+export const UPDATING = "Updating the page…";
+
 /** The document open in the editor. */
 interface Open {
   /** Its id in the store. */
@@ -286,8 +308,8 @@ function afterFlush(open: Open, { failed, conflicts }: Flushed): Open {
 }
 
 /**
- * The editor, under its header: the account's entry, when the editor has accounts (milestone 4 item
- * 4), and nothing above the editor when it has none. `account` replaces the one the build's
+ * The editor, under its header: its name, the switch between light and dark (decision 0110), and the
+ * account's entry when the editor has accounts (milestone 4 item 4). `account` replaces the one the build's
  * variables give, for tests; `null` is none. With accounts, the editor's documents sync with the
  * signed-in account (item 7) through the page's one queue, which the account's sign-out goes through.
  */
@@ -296,15 +318,22 @@ export function App({ account }: { account?: Account | null }) {
     account === undefined ? accountFromEnv() : (account ?? undefined),
   );
   const [sync] = useState(() => (entry === undefined ? undefined : new AccountSync(entry)));
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
-    <>
-      {entry && <AccountEntry account={entry} {...(sync === undefined ? {} : { sync })} />}
-      <Editor sync={sync} />
-    </>
+    <div className="app">
+      <header className="top">
+        <span className="top-name">ezresume</span>
+        {/* The open document's bar, which the editor puts here in the name's place. */}
+        <div ref={setBar} className="top-editor" />
+        <ModeSwitch />
+        {entry && <AccountEntry account={entry} {...(sync === undefined ? {} : { sync })} />}
+      </header>
+      <Editor sync={sync} bar={bar} />
+    </div>
   );
 }
 
-function Editor({ sync }: { sync: AccountSync | undefined }) {
+function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement | null }) {
   const store = useRef<DocumentStore | undefined>(undefined);
   const compiler = useRef<Compiler | undefined>(undefined);
   /** Counts requests to open a document, so that one overtaken by a later one is dropped. */
@@ -321,8 +350,8 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
   /** Why the list shows when a document was asked for, or what could not be done. */
   const [notice, setNotice] = useState<string>();
   const [open, setOpen] = useState<Open>();
-  /** The latest page, and whether it is the one the document opened with. */
-  const [shown, setShown] = useState<{ latest: Shown; opening: boolean }>();
+  /** The latest page. */
+  const [shown, setShown] = useState<{ latest: Shown }>();
   const [error, setError] = useState<string>();
   // The PDF's own message, apart from the compile error the page event clears: a failed PDF can
   // start a recompile (the compiler's losePdf), whose page would otherwise wipe the message before
@@ -600,7 +629,7 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
       const { history } = now;
       if (verdict.kept) {
         if (latest !== undefined) {
-          setShown((before) => ({ latest, opening: before === undefined }));
+          setShown({ latest });
           setError(undefined);
         }
         kept.save(now.id, history.present, now.revision);
@@ -627,7 +656,7 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
           });
           return;
         }
-        setShown((before) => ({ latest, opening: before === undefined }));
+        setShown({ latest });
         setError(undefined);
         // A page that shows the structural step held lets it be saved, with what came after it; but
         // not a document whose import is still under way, which is not kept yet (decision 0071).
@@ -1417,21 +1446,20 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
   // A document open before its import was kept goes back to the list by the import's Cancel or
   // its report's Stop, which keep nothing (decision 0071): a partial import's report, which waits on
   // the person, stands where the way back does, on every screen, as the list held it before.
-  const back =
+  // Where the import a document came from has got to, over its page while its checks still run.
+  const progress =
     early === "deciding" ? (
       waiting !== undefined && (
-        <ImportReport
-          report={waiting.report}
-          onContinue={() => void continueImport()}
-          onStop={stopImport}
-          onMove={() => void moveImport()}
-        />
+        <div className="card">
+          <ImportReport
+            report={waiting.report}
+            onContinue={() => void continueImport()}
+            onStop={stopImport}
+            onMove={() => void moveImport()}
+          />
+        </div>
       )
-    ) : early === undefined ? (
-      <button type="button" onClick={() => void leave()}>
-        Documents
-      </button>
-    ) : (
+    ) : early === undefined ? null : (
       <p role="status">
         {importing?.label ?? IMPORT_STEPS.validate}…
         {importing?.compiles === undefined
@@ -1506,7 +1534,8 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
     }
   };
 
-  // The side panel's column: the structure, with the style controls under it (item 15). Its
+  // The side panel's column: the structure and the style controls, each in its tab (item 15,
+  // decision 0110). Its
   // commands are edits as the page's are, so a document another tab has changed takes none of them
   // either, and the column is inert until the document is read again. What is typed into one of
   // its inputs, and a drag of a slider or the colour picker, goes in one group, which ends as the
@@ -1528,29 +1557,65 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
           [...retypes].map(([part, found]) => [part, isRetype(found) ? undefined : found.reason]),
         );
   const side = (
-    <aside inert={stale || early === "locked"} style={{ flex: "none", width: "24rem" }}>
-      <Panel
-        document={present}
-        pkg={pkg}
-        shownFields={shownFieldsOf(shown?.latest, present, error !== undefined)}
-        lockedWords={rowNames}
-        retypes={retypeRows}
-        onRetype={openRetype}
+    <aside inert={stale || early === "locked"} className="editor-side">
+      <Side
         {...(focusField === undefined ? {} : { focus: focusField })}
-        onCommand={edit}
-        onSeal={() => {
-          seal();
-          setFocusField(undefined);
-        }}
-      />
-      <Controls
-        pkg={pkg}
-        values={present.controls}
-        onChange={(change, group) => edit({ type: "control", ...change }, group)}
-        onSeal={seal}
+        content={
+          <Panel
+            document={present}
+            pkg={pkg}
+            shownFields={shownFieldsOf(shown?.latest, present, error !== undefined)}
+            lockedWords={rowNames}
+            retypes={retypeRows}
+            onRetype={openRetype}
+            {...(focusField === undefined ? {} : { focus: focusField })}
+            onCommand={edit}
+            onSeal={() => {
+              seal();
+              setFocusField(undefined);
+            }}
+          />
+        }
+        look={
+          <Controls
+            pkg={pkg}
+            values={present.controls}
+            onChange={(change, group) => edit({ type: "control", ...change }, group)}
+            onSeal={seal}
+          />
+        }
       />
     </aside>
   );
+
+  /**
+   * The document's bar, in the header (decision 0110): the way back to the list, but while the
+   * document's import runs, whose Cancel is the way back then; its title, its template and where it
+   * is kept; and what is done to it as a whole, once a page shows it. That a page is on its way is
+   * said here, where it moves nothing: over the page, it would push the page from under the caret.
+   */
+  const place = synced.places?.get(id);
+  const topBar = (tools?: ReactNode) => {
+    const what = (
+      <div className="bar">
+        {early === undefined && (
+          <button type="button" className="bar-back" onClick={() => void leave()}>
+            <Icon lines="M15 5l-7 7 7 7" />
+            Documents
+          </button>
+        )}
+        <div className="bar-what">
+          <h1>{titleOf(present.resume)}</h1>
+          <p className="muted">
+            {pkg.name}. {place === undefined ? KEPT_HERE : PLACE_MARKS[place]}
+            <span role="status">{slow && error === undefined ? `. ${UPDATING}` : ""}</span>
+          </p>
+        </div>
+        {tools}
+      </div>
+    );
+    return bar === null ? what : createPortal(what, bar);
+  };
 
   /**
    * Fit the open document to one page (item 18): the compiler tries a tighter density, then
@@ -1597,10 +1662,13 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
   // failure to show any. Fonts that did not load leave no compiler to ask again.
   if (failed)
     return (
-      <main>
-        {back}
-        {saving}
-        <p>The page could not be shown.</p>
+      <main className="editor">
+        <div className="editor-desk">
+          {topBar()}
+          {progress}
+          {saving}
+          <p>The page could not be shown.</p>
+        </div>
       </main>
     );
   // The message, with the side panel under it. The two are the main element's children as the
@@ -1608,9 +1676,10 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
   // it and an input that has had the focus, when an edit there brings the page.
   if (error !== undefined && shown === undefined)
     return (
-      <main>
-        <div>
-          {back}
+      <main className="editor">
+        <div className="editor-desk">
+          {topBar()}
+          {progress}
           {saving}
           <p>
             The page could not be shown.{" "}
@@ -1624,16 +1693,15 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
     );
   if (!shown)
     return (
-      <main>
-        {back}
-        {saving}
-        <p>Opening…</p>
+      <main className="editor">
+        <div className="editor-desk">
+          {topBar()}
+          {progress}
+          {saving}
+          <p>Opening…</p>
+        </div>
       </main>
     );
-  const { ms, startMs } = shown.latest;
-  // Start-up is apart from the page's own time: it is paid once per worker, not per edit.
-  const started = startMs === undefined ? "" : ` (engine started in ${startMs.toFixed(0)} ms)`;
-  const took = `${shown.opening ? "Opened" : "Updated"} in ${ms.toFixed(0)} ms${started}.`;
   // A fit speaks only of the document it began on, as it stood.
   const fitShown = fitting?.document === present ? fitting : undefined;
   // A fit runs, and has the engine, until it says what it came to, whatever document it began on.
@@ -1668,51 +1736,66 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
           ),
         };
   return (
-    <main style={{ display: "flex", alignItems: "flex-start", gap: "1.5rem" }}>
-      <div style={{ flex: "none" }}>
-        {back}
+    <main className="editor">
+      <div className="editor-desk">
+        {topBar(
+          <>
+            <div className="bar-steps">
+              {/* A document another tab has changed takes no undo, as it takes no edit. */}
+              <button
+                type="button"
+                className="quiet"
+                title="Undo"
+                aria-keyshortcuts="Meta+Z Control+Z"
+                onClick={() => travel("undo")}
+                disabled={stale || !canUndo}
+              >
+                <Icon lines="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />
+                <span className="unseen">Undo</span>
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                title="Redo"
+                aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
+                onClick={() => travel("redo")}
+                disabled={stale || !canRedo}
+              >
+                <Icon lines="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />
+                <span className="unseen">Redo</span>
+              </button>
+            </div>
+            {/* A document another tab has changed is not the one stored, so it gives no PDF. A fit
+                to one page has the engine while it runs, so the PDF waits until it is done, as the
+                fit waits for the PDF (item 18). */}
+            <button
+              type="button"
+              className="main"
+              onClick={() => void download()}
+              disabled={
+                busy ||
+                downloading ||
+                stale ||
+                fitRuns ||
+                retyping?.checking === true ||
+                early !== undefined
+              }
+            >
+              Download PDF
+            </button>
+          </>,
+        )}
+        {progress}
         {saving}
         {/* The report of the import this document came from: its rate, and what was left out. */}
-        {importedReport?.id === id && <ImportReport report={importedReport.report} />}
+        {importedReport?.id === id && (
+          <div className="card">
+            <ImportReport report={importedReport.report} />
+          </div>
+        )}
         {/* An import open before its checks end: what is open yet (decision 0071). */}
         {checking && <p role="status">{early === "locked" ? FIELDS_LOCKED : FIELDS_OPEN}</p>}
-        <p>
-          {error ?? (checking ? "" : slow ? "Compiling…" : took)}{" "}
-          {/* A document another tab has changed takes no undo, as it takes no edit. */}
-          <button
-            type="button"
-            aria-keyshortcuts="Meta+Z Control+Z"
-            onClick={() => travel("undo")}
-            disabled={stale || !canUndo}
-          >
-            Undo
-          </button>{" "}
-          <button
-            type="button"
-            aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
-            onClick={() => travel("redo")}
-            disabled={stale || !canRedo}
-          >
-            Redo
-          </button>{" "}
-          {/* A document another tab has changed is not the one stored, so it gives no PDF. A fit
-              to one page has the engine while it runs, so the PDF waits until it is done, as the
-              fit waits for the PDF (item 18). */}
-          <button
-            type="button"
-            onClick={() => void download()}
-            disabled={
-              busy ||
-              downloading ||
-              stale ||
-              fitRuns ||
-              retyping?.checking === true ||
-              early !== undefined
-            }
-          >
-            Download PDF
-          </button>
-        </p>
+        {error !== undefined && <p role="alert">{error}</p>}
         {takenBack && <p role="status">{TAKEN_BACK}</p>}
         {tooLong && <p role="status">{TOO_LONG}</p>}
         {unitNote && <p role="status">{unitNote}</p>}
@@ -1746,7 +1829,7 @@ function Editor({ sync }: { sync: AccountSync | undefined }) {
             then, and showing the list or opening a document forgets the click. Its commands go in
             the group of a visit to the field, which closing it ends, so that undo takes back the
             whole visit however many keystrokes it took (item 12). */}
-        <div ref={setSheet} style={SHEET}>
+        <div ref={setSheet} className="paper" style={SHEET}>
           <Pages
             pages={shown.latest.pages}
             {...(early === "locked" ? {} : { onField: openField })}

@@ -76,6 +76,10 @@ chose one look in two modes, light and dark.
 - The policy of decision 0101 allows no inline script, so the chosen mode is applied before the
   first paint by a small script file of the app's own, or a person who picked dark on a light device
   sees a white flash at each load.
+- The two modes are made with the browser's own `light-dark()`, which Chrome and Edge have from 123,
+  Firefox from 120 and Safari from 17.5, all of 2024 or earlier. The build is told so: written out
+  for older browsers, each colour would be picked once for the whole document, and the page, light
+  in both modes, would take the dark one's text.
 - The first load grows by one font file for most people, tens of kilobytes against the 30 MB
   target. The licences page names the font.
 - The two screens drawn set the look. Signing in, an import's progress and report, the PDF's review,

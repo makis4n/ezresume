@@ -1,0 +1,224 @@
+/* The documents screen (decision 0110): starting a resume, importing one, and the person's own. */
+
+.docs {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  box-sizing: border-box;
+  max-width: 76rem;
+  margin: 0 auto;
+}
+
+.app > main.docs {
+  margin: 0 auto;
+  padding: 2.5rem 2rem 4rem;
+}
+
+.docs p {
+  margin: 0;
+}
+
+.docs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-start {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.app .docs-title {
+  font-size: 2.125rem;
+}
+
+.app .docs-heading {
+  font-size: 1.25rem;
+}
+
+.docs-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.docs .docs-templates {
+  flex: 999 1 38rem;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 1.25rem;
+}
+
+/* A template is one button, named by its name: its picture is above it, and the whole card, the
+   line under the name included, takes the click. */
+.docs-template {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-radius: 6px;
+}
+
+.docs-template img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 17 / 22;
+  object-fit: cover;
+  object-position: top;
+  margin-bottom: 0.625rem;
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  transition: transform 0.15s ease;
+}
+
+.docs-template:hover img {
+  transform: translateY(-4px);
+}
+
+.app .docs-template button {
+  align-self: flex-start;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.app .docs-template button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.app .docs-template button:focus-visible {
+  outline: none;
+}
+
+.docs-template:has(button:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+}
+
+.docs-import {
+  flex: 1 1 26rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.875rem;
+  border: 1.5px dashed var(--edge);
+}
+
+.docs-import.over {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.docs-import .docs-setting {
+  align-self: stretch;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--line);
+}
+
+.docs-setting label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.docs-setting input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+}
+
+.docs-busy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.docs-offer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.docs-own {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.docs .docs-list {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.docs-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.625rem 1rem 0.625rem 1.25rem;
+}
+
+.docs-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.docs-list li:hover {
+  background: var(--hover);
+}
+
+.docs-what {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.app .docs-what button {
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 1.0625rem;
+  text-align: start;
+}
+
+.app .docs-what button:hover:not(:disabled) {
+  background: none;
+  color: var(--accent);
+}
+
+.docs-where {
+  flex: 0 1 18rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.docs-where em {
+  font-style: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-template img {
+    transition: none;
+  }
+}

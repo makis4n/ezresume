@@ -270,7 +270,7 @@ describe("the side panel, under an imported package's rules", () => {
     expect(rows[1]).toBe("Experience");
     // The roles, each a unit named by its first words.
     expect(rows[2]).toBe(
-      "Lantern Works 2021 -- 2024 Set…↑↓RemoveAdd afterMill and Sons 2019 Cut half…↑↓RemoveAdd afterAdd another",
+      "Lantern Works 2021 -- 2024 Set…RemoveAdd afterMill and Sons 2019 Cut half…RemoveAdd afterAdd another",
     );
     expect(rows[3]).toBe(`Hobbies Rowing on the river most…${KEPT_AS_WRITTEN}Change words`);
     expect(rows[4]).toBe("Projects");

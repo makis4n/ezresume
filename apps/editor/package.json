@@ -23,6 +23,7 @@
     "stack:reset": "supabase db reset"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "6.0.0",
     "@resume-tools/contracts": "workspace:*",
     "@resume-tools/naming": "workspace:*",
     "@resume-tools/resume-model": "workspace:*",

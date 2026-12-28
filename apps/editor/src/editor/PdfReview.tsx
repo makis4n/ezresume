@@ -82,7 +82,7 @@ export function flagLine(resume: Resume, flag: Flag): string | undefined {
 const STYLE = {
   columns: { display: "flex", alignItems: "flex-start", gap: "1.5rem", flexWrap: "wrap" },
   pdf: { flex: "none", width: "26rem", display: "grid", gap: "1rem" },
-  picture: { width: "100%", height: "auto", boxShadow: "0 0 0 1px #ddd", display: "block" },
+  picture: { width: "100%", height: "auto", boxShadow: "0 0 0 1px var(--line)", display: "block" },
   sheet: { position: "relative" },
   side: { flex: "none", width: "24rem" },
 } satisfies Record<string, CSSProperties>;
@@ -201,7 +201,7 @@ export function PdfReview({
           {page === undefined ? (
             error === undefined && <p>{SETTING}</p>
           ) : (
-            <div ref={setSheet} style={STYLE.sheet}>
+            <div ref={setSheet} className="paper" style={STYLE.sheet}>
               <Pages
                 pages={page.pages}
                 onField={(field, offset) => {

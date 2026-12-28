@@ -73,6 +73,17 @@ describe("the page's build", () => {
     }
   });
 
+  test("the stylesheet keeps its colours for both modes, which each part of a page picks from", () => {
+    // Written out for older browsers, they would be picked once, for the root's mode, and the
+    // resume's page, light in both modes, would take the dark one's text (decision 0110).
+    const css = filesUnder(out)
+      .filter((file) => file.endsWith(".css"))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    expect(css).toMatch(/--text:\s*light-dark\(/);
+    expect(css).not.toContain("--lightningcss-");
+  });
+
   test("the main bundle holds no PDF reader, which a chunk and a worker of its own hold", () => {
     const manifest = JSON.parse(
       readFileSync(join(out, ".vite", "manifest.json"), "utf8"),

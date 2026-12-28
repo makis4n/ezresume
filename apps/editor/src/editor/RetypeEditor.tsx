@@ -55,11 +55,6 @@ const BOX = {
   width: "24rem",
   maxWidth: "80vw",
   padding: "8px",
-  background: "#fff",
-  border: "1px solid #888",
-  borderRadius: "4px",
-  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.2)",
-  font: "13px system-ui, sans-serif",
 } as const;
 
 export function RetypeEditor({
@@ -79,7 +74,7 @@ export function RetypeEditor({
   }, []);
   return (
     <form
-      className="retype"
+      className="retype float"
       aria-label={RETYPE_TITLE}
       {...{ [NATIVE_UNDO]: "" }}
       style={BOX}

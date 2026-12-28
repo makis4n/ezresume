@@ -230,7 +230,7 @@ const row = (title: string) =>
     ?.textContent ?? "";
 
 /** The header's quiet line of where the account's documents are. */
-const line = () => host.querySelector("header [role=status]")?.textContent;
+const line = () => host.querySelector(".account [role=status]")?.textContent;
 
 /** The app, signed in with a stored session, as a page loaded after an earlier sign-in. */
 const signedIn = async (load = fakeClient()) => {
@@ -380,7 +380,7 @@ describe("the first sign-in's question", () => {
 
     const add = [...host.querySelectorAll("li")]
       .find((li) => li.textContent?.includes(ada))
-      ?.querySelector<HTMLButtonElement>("button:nth-of-type(2)");
+      ?.querySelectorAll("button")?.[1];
     expect(add?.textContent).toBe("Add to account");
     await act(async () => add?.click());
     await settle();
@@ -567,7 +567,7 @@ describe("every account screen", () => {
     await toList();
     const ada = [...host.querySelectorAll("li")]
       .find((li) => li.textContent?.includes(PLACE_MARKS["only-here"]))
-      ?.querySelector<HTMLButtonElement>("button:nth-of-type(2)");
+      ?.querySelectorAll("button")?.[1];
     await act(async () => ada?.click());
     await settle();
     expect(host.textContent).toContain(PLACE_MARKS.waiting);

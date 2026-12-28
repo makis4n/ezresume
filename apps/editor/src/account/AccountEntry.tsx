@@ -49,7 +49,7 @@ const MENU = {
 } as const;
 
 /** The header's quiet line: smaller, and grey. */
-const QUIET = { fontSize: "0.875rem", color: "#555" } as const;
+const QUIET = { fontSize: "0.875rem", color: "var(--muted)" } as const;
 
 /** A panel the header asks from. */
 const PANEL = { maxWidth: "28rem" } as const;
@@ -140,7 +140,7 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
   const line = signedIn ? syncLine(synced, online) : undefined;
 
   return (
-    <header>
+    <div className="account">
       <div style={HEADER}>
         {state.status === "checking" && <span role="status">Checking your account…</span>}
         {line !== undefined && (
@@ -269,6 +269,6 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
           }}
         />
       )}
-    </header>
+    </div>
   );
 }

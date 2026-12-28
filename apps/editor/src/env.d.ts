@@ -1,3 +1,12 @@
+/** A picture, which Vite gives as the address it is served at. */
+declare module "*.webp" {
+  const address: string;
+  export default address;
+}
+
+declare module "*.css";
+declare module "@fontsource-variable/instrument-sans";
+
 interface ImportMetaEnv {
   /** Base URL of the ATS service, such as http://localhost:8000. */
   readonly VITE_ATS_SERVICE_URL?: string;

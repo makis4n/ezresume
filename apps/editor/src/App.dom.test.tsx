@@ -265,7 +265,7 @@ describe("the app's documents screen", () => {
     expect(host.textContent).not.toContain(FIELDS_OPEN);
     expect(button("Continue")).toBeUndefined();
     expect(host.querySelector('input[type="file"][multiple]')).not.toBeNull();
-    expect(host.textContent).toContain("No documents yet.");
+    expect(host.textContent).toContain("No resumes yet.");
   });
 
   it("goes back to the list, saying why, when an import open early is refused", async () => {

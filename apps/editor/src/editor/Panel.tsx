@@ -54,7 +54,6 @@ import {
   SectionRole,
 } from "@resume-tools/resume-model";
 import {
-  type CSSProperties,
   createContext,
   type InputHTMLAttributes,
   type ReactNode,
@@ -65,6 +64,7 @@ import {
   useState,
 } from "react";
 import type { Report } from "../import/report";
+import { Icon } from "../look/Icon";
 import { type DrawnPage, fieldsShown } from "../page/draw";
 import { CURATED } from "../templates/curated";
 import { formatDates } from "../templates/dates";
@@ -101,6 +101,7 @@ import {
   unitShape,
 } from "./outline";
 import { piecesOf } from "./retype";
+import "./Panel.css";
 
 /** How long typing in the panel waits for a pause before it becomes a command, in milliseconds. */
 export const PAUSE = 300;
@@ -280,14 +281,6 @@ const HEADER_FIELDS = [
   { key: "location", label: "Location", mode: "text" },
 ] as const;
 
-/** Just enough layout for a narrow column; the rest is the browser's own. */
-const STYLE = {
-  panel: { display: "grid", gap: "0.75rem", fontSize: "0.875rem" },
-  list: { display: "grid", gap: "0.5rem", margin: "0.5rem 0", paddingLeft: "1.25rem" },
-  row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.375rem" },
-  mark: { color: "#9a5b00", fontStyle: "italic" },
-} satisfies Record<string, CSSProperties>;
-
 /** What a required field's mark and input say when pointed at. */
 export const REQUIRED = "The template needs this filled in, so it cannot be left empty";
 
@@ -437,16 +430,7 @@ export function Panel({
       <Seal value={onSeal}>
         <Focus value={focus}>
           <RulesOf value={rules}>
-            <div style={STYLE.panel}>
-              {!outline && <HeaderFields header={header} rules={rules} send={onCommand} />}
-              {!outline && (
-                <Links
-                  links={header.links}
-                  kept={keptOf(header).has("links")}
-                  rules={rules}
-                  send={onCommand}
-                />
-              )}
+            <div className="panel">
               {outline === undefined ? (
                 <Sections
                   sections={sections}
@@ -462,6 +446,15 @@ export function Panel({
                   section={outline}
                   retypes={retypes}
                   onRetype={onRetype}
+                  send={onCommand}
+                />
+              )}
+              {!outline && <HeaderFields header={header} rules={rules} send={onCommand} />}
+              {!outline && (
+                <Links
+                  links={header.links}
+                  kept={keptOf(header).has("links")}
+                  rules={rules}
                   send={onCommand}
                 />
               )}
@@ -501,29 +494,31 @@ function HeaderFields({ header, rules, send }: { header: Header; rules: Rules; s
   return (
     <fieldset>
       <legend>Header</legend>
-      <FieldInput
-        label="First name"
-        text={header.name.first}
-        {...textField("header.first", send)}
-      />
-      <FieldInput label="Last name" text={header.name.last} {...textField("header.last", send)} />
-      {HEADER_FIELDS.map(({ key, label, mode }) => {
-        const field = `header.${key}`;
-        if (rules.fields !== undefined && !rules.fields.has(field)) return null;
-        const required = rules.required.has(field);
-        return (
-          <label key={key} style={STYLE.row}>
-            {label}
-            <TypedInput
-              value={header[key] ?? ""}
-              inputMode={mode}
-              {...requiredInput(required)}
-              onChange={(value) => send(structural(setHeader(key, value)), `header:${key}`)}
-            />
-            {required && <Required />}
-          </label>
-        );
-      })}
+      <div className="panel-pairs">
+        <FieldInput
+          label="First name"
+          text={header.name.first}
+          {...textField("header.first", send)}
+        />
+        <FieldInput label="Last name" text={header.name.last} {...textField("header.last", send)} />
+        {HEADER_FIELDS.map(({ key, label, mode }) => {
+          const field = `header.${key}`;
+          if (rules.fields !== undefined && !rules.fields.has(field)) return null;
+          const required = rules.required.has(field);
+          return (
+            <label key={key} className="panel-field">
+              {label}
+              <TypedInput
+                value={header[key] ?? ""}
+                inputMode={mode}
+                {...requiredInput(required)}
+                onChange={(value) => send(structural(setHeader(key, value)), `header:${key}`)}
+              />
+              {required && <Required />}
+            </label>
+          );
+        })}
+      </div>
     </fieldset>
   );
 }
@@ -549,9 +544,9 @@ function Links({
     <fieldset>
       <legend>Links</legend>
       {links.length > 0 && (
-        <ol style={STYLE.list}>
+        <ol className="panel-list">
           {links.map((link, index) => (
-            <li key={link.id} style={STYLE.row}>
+            <li key={link.id} className="panel-row panel-link">
               <select
                 aria-label="Kind of link"
                 value={link.kind}
@@ -563,7 +558,7 @@ function Links({
                   </option>
                 ))}
               </select>
-              <label style={STYLE.row}>
+              <label className="panel-field">
                 Label
                 {/* The label is a field, which the page shows, so typing it here is a visit to
                     that field, as a click on it there is. */}
@@ -575,7 +570,7 @@ function Links({
                 {fieldStatus(link.label, PLACEHOLDERS.link.label) === "placeholder" && <Mark />}
                 {rules.required.has(`${link.id}.label`) && <Required />}
               </label>
-              <label style={STYLE.row}>
+              <label className="panel-field">
                 Address
                 <TypedInput
                   value={link.href}
@@ -626,10 +621,10 @@ function Sections({
     <fieldset>
       <legend>Sections</legend>
       {sections.length > 0 && (
-        <ol style={STYLE.list}>
+        <ol className="panel-list">
           {sections.map((section, index) =>
             section.kind === "outline" ? (
-              <li key={section.id} style={STYLE.row}>
+              <li key={section.id} className="panel-row">
                 <span>{OUTLINE}</span>
               </li>
             ) : section.kind === "locked" ? (
@@ -670,8 +665,8 @@ function Sections({
 }
 
 /**
- * A section: its title, which the page edits, its kind, which never changes, and its role, with
- * the buttons that reorder and remove it; and, once opened, what it holds.
+ * A section: its title, which the page edits, and its kind, which never changes, with the buttons
+ * that reorder and remove it; and, once opened, its role and what it holds.
  */
 function SectionRow({
   section,
@@ -697,15 +692,16 @@ function SectionRow({
   };
   return (
     <li>
-      <div style={STYLE.row}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <div className="panel-row panel-head">
+        <button
+          type="button"
+          className="panel-name"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           {isBlank(title) ? "Untitled section" : title}
         </button>
-        <span>{KIND_NAMES[section.kind]}</span>
-        <RoleSelect
-          role={section.role}
-          onChange={(role) => send(structural({ op: "setSection", id, role }))}
-        />
+        <span className="panel-kind">{KIND_NAMES[section.kind]}</span>
         <Reorder
           index={index}
           count={count}
@@ -715,7 +711,15 @@ function SectionRow({
         />
       </div>
       <FieldInput label="Title" text={title} {...textField(`${id}.title`, send)} />
-      {open && <SectionContents section={section} format={format} rules={rules} send={send} />}
+      {open && (
+        <div className="panel-inside">
+          <RoleSelect
+            role={section.role}
+            onChange={(role) => send(structural({ op: "setSection", id, role }))}
+          />
+          <SectionContents section={section} format={format} rules={rules} send={send} />
+        </div>
+      )}
     </li>
   );
 }
@@ -755,9 +759,9 @@ function LockedRow({
     send(structural({ op: "removeSection", id }));
   };
   return (
-    <li style={STYLE.row}>
+    <li className="panel-row">
       <span>{named ?? KEPT_AS_IT_WAS}</span>
-      {named !== undefined && <small style={STYLE.mark}>{KEPT_AS_IT_WAS.toLowerCase()}</small>}
+      {named !== undefined && <small className="panel-mark">{KEPT_AS_IT_WAS.toLowerCase()}</small>}
       {retype !== undefined && (
         <AddButton refused={retype.refused} onClick={retype.open}>
           Change words
@@ -884,7 +888,7 @@ function OutlineParts({
       }
       case "text":
         return [
-          <li key={key} style={STYLE.row}>
+          <li key={key} className="panel-row">
             <FieldInput
               label="Text"
               {...textField(markerOf(part.id), context.send)}
@@ -897,7 +901,7 @@ function OutlineParts({
         ];
       case "rich":
         return [
-          <li key={key} style={STYLE.row}>
+          <li key={key} className="panel-row">
             <RichField
               label="Text"
               field={markerOf(part.id)}
@@ -912,7 +916,7 @@ function OutlineParts({
     }
   });
   if (rows.length === 0) return null;
-  return <ol style={STYLE.list}>{rows}</ol>;
+  return <ol className="panel-list">{rows}</ol>;
 }
 
 /**
@@ -942,7 +946,7 @@ function GroupRow({
       : [...(same ? [] : [NOT_ALIKE]), ...(count <= 1 ? [ONLY_UNIT] : [])];
   return (
     <li>
-      <ol style={STYLE.list}>
+      <ol className="panel-list">
         {group.units.map((unit, u) => (
           <UnitRow
             key={unit.id}
@@ -970,7 +974,7 @@ function GroupRow({
         </AddButton>
       )}
       {reasons.length > 0 && (
-        <small id={note} role="note" style={STYLE.mark}>
+        <small id={note} role="note" className="panel-mark">
           {` ${reasons.join(". ")}.`}
         </small>
       )}
@@ -1008,8 +1012,13 @@ function UnitRow({
   const { send } = context;
   return (
     <li>
-      <div style={STYLE.row}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <div className="panel-row">
+        <button
+          type="button"
+          className="panel-name"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
           {words === "" ? NO_WORDS : words}
         </button>
         <Reorder
@@ -1102,9 +1111,9 @@ function KeptRow({
 }) {
   const { retypes, onRetype } = context;
   return (
-    <li style={STYLE.row}>
+    <li className="panel-row">
       <span>{words}</span>
-      <small style={STYLE.mark}>{KEPT_AS_WRITTEN}</small>
+      <small className="panel-mark">{KEPT_AS_WRITTEN}</small>
       {onRetype !== undefined && segment !== undefined && (
         <AddButton
           refused={retypes?.has(segment) ? retypes.get(segment) : NOT_YET}
@@ -1172,7 +1181,7 @@ function SectionContents({
       return (
         <>
           {entries.length > 0 && (
-            <ol style={STYLE.list}>
+            <ol className="panel-list">
               {entries.map((entry, index) => (
                 <EntryRow
                   key={entry.id}
@@ -1209,7 +1218,7 @@ function SectionContents({
       return (
         <>
           {items.length > 0 && (
-            <ol style={STYLE.list}>
+            <ol className="panel-list">
               {items.map((item, index) => (
                 <ItemRow
                   key={item.id}
@@ -1268,13 +1277,14 @@ function EntryRow({
   const dated = rules.fields === undefined || rules.fields.has(`${id}.dates`);
   return (
     <li>
-      <div style={STYLE.row}>
-        <span>{isBlank(entry.title) ? "Untitled entry" : entry.title}</span>
+      <div className="panel-row panel-head">
+        <strong>{isBlank(entry.title) ? "Untitled entry" : entry.title}</strong>
         {entry.dates ? (
-          <span>{formatDates(entry.dates, format)}</span>
+          <span className="panel-kind">{formatDates(entry.dates, format)}</span>
         ) : dated ? (
           <button
             type="button"
+            className="panel-small"
             onClick={() =>
               send({ type: "dates", field: `${id}.dates`, dates: { start: thisMonth() } })
             }
@@ -1308,7 +1318,7 @@ function EntryRow({
         placeholder={placeholder.place}
         {...textField(`${id}.place`, send)}
       />
-      <div style={STYLE.row}>
+      <div className="panel-row">
         {bullets.length === 1 ? "1 bullet" : `${bullets.length} bullets`}
         <AddButton
           refused={keptOf(entry).has("bullets") ? KEPT : refused}
@@ -1318,9 +1328,9 @@ function EntryRow({
         </AddButton>
       </div>
       {bullets.length > 0 && (
-        <ol style={STYLE.list}>
+        <ol className="panel-list">
           {bullets.map((bullet, b) => (
-            <li key={bullet.id} style={STYLE.row}>
+            <li key={bullet.id} className="panel-row">
               <RichField
                 label="Bullet"
                 field={`${bullet.id}.text`}
@@ -1360,7 +1370,7 @@ function ItemRow({
 }) {
   const labelled = "label" in item;
   return (
-    <li style={STYLE.row}>
+    <li className="panel-row">
       {labelled && (
         <FieldInput
           label="Label"
@@ -1401,8 +1411,8 @@ function AddSection({ send }: { send: Send }) {
   const kind = kinds.includes(chosen) ? chosen : kinds[0];
   if (kind === undefined) return null;
   return (
-    <div style={STYLE.row}>
-      <label style={STYLE.row}>
+    <div className="panel-row panel-add">
+      <label className="panel-field">
         Kind
         <select value={kind} onChange={(event) => setKind(SectionKind.parse(event.target.value))}>
           {kinds.map((each) => (
@@ -1428,7 +1438,7 @@ function RoleSelect({
   onChange: (role: SectionRole) => void;
 }) {
   return (
-    <label style={STYLE.row}>
+    <label className="panel-field">
       Role
       <select value={role} onChange={(event) => onChange(SectionRole.parse(event.target.value))}>
         {SECTION_ROLES.map((each) => (
@@ -1470,7 +1480,7 @@ function Reorder({
   const described = (why: string | undefined) =>
     why === undefined || describedBy === undefined ? {} : { "aria-describedby": describedBy };
   return (
-    <span style={STYLE.row}>
+    <span className="panel-moves">
       <button
         type="button"
         title={up ?? "Move up"}
@@ -1479,7 +1489,7 @@ function Reorder({
         disabled={index === 0 || up !== undefined}
         onClick={() => onMove(index - 1)}
       >
-        ↑
+        <Icon lines="M12 19V5M6 11l6-6 6 6" size={16} />
       </button>
       <button
         type="button"
@@ -1489,16 +1499,17 @@ function Reorder({
         disabled={index === count - 1 || down !== undefined}
         onClick={() => onMove(index + 1)}
       >
-        ↓
+        <Icon lines="M12 5v14M6 13l6 6 6-6" size={16} />
       </button>
       <button
         type="button"
-        disabled={refused !== undefined}
-        {...(refused === undefined ? {} : { title: refused })}
+        title={refused ?? "Remove"}
         {...described(refused)}
+        disabled={refused !== undefined}
         onClick={onRemove}
       >
-        Remove
+        <Icon lines="M6 6l12 12M18 6L6 18" size={16} />
+        <span className="unseen">Remove</span>
       </button>
     </span>
   );
@@ -1585,7 +1596,7 @@ function FieldInput({
       </>
     );
   return (
-    <label ref={box} style={STYLE.row} onFocus={() => setUsed(true)}>
+    <label ref={box} className="panel-field" onFocus={() => setUsed(true)}>
       {label}
       <TypedInput value={text ?? ""} {...requiredInput(required)} onChange={onChange} />
       {fieldStatus(text, placeholder) === "placeholder" && <Mark />}
@@ -1596,7 +1607,7 @@ function FieldInput({
 
 /** The mark on a field that still holds the text it started with. */
 function Mark() {
-  return <small style={STYLE.mark}>placeholder</small>;
+  return <small className="panel-mark">placeholder</small>;
 }
 
 /**
@@ -1605,7 +1616,7 @@ function Mark() {
  */
 function Required({ label }: { label?: string }) {
   return (
-    <small style={STYLE.mark} title={REQUIRED}>
+    <small className="panel-mark" title={REQUIRED}>
       {label === undefined ? "required" : `${label} required`}
     </small>
   );
