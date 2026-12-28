@@ -37,7 +37,7 @@ import type { DrawnPage, FieldFont, FieldLayout, LayoutFont } from "../page/draw
 import { companionName, variantFontNames } from "../page/fontnames";
 import type { FontLibrary, NativePageFont, PageFont } from "../page/fonts";
 import { pageSvg } from "../page/Page";
-import { breakParams, parseParagraph, startingAt } from "../page/paragraph";
+import { breakParams, parseParagraph, spacesOf, startingAt } from "../page/paragraph";
 import {
   nativeWebFontOf,
   registerWebFont,
@@ -58,6 +58,7 @@ import {
   lineRanges,
   paragraphNodes,
   richParagraphNodes,
+  type Spaces,
   tfmFace,
   ZERO_GLUE,
 } from "../tex/linebreak";
@@ -243,9 +244,15 @@ export function shownCase(text: string, folded: Fold | undefined): string {
   return shown;
 }
 
+/** What a paragraph's parameters say of its spaces, for a caller that knows no more of them. */
+const spacesIn = (params: BreakParams | undefined): Spaces => {
+  const { spaceSkip, xspaceSkip } = params ?? LATEX_PARAMS;
+  return { spaceSkip, xspaceSkip };
+};
+
 /**
  * The rows a field's text is set in: TeX's lines for `params` (`rowsOf`), and one row for a field
- * TeX never breaks, which has none. A field the page folds to a case (`folded`) is measured in it
+ * TeX never breaks, which has none, with the glue between words `spaces` gives. A field the page folds to a case (`folded`) is measured in it
  * (`shownCase`).
  */
 export function layoutRows(
@@ -253,9 +260,9 @@ export function layoutRows(
   face: Face,
   params: BreakParams | undefined,
   folded?: Fold,
+  spaces = spacesIn(params),
 ): Row[] {
-  const { spaceSkip, xspaceSkip } = params ?? LATEX_PARAMS;
-  const nodes = paragraphNodes(shownCase(text, folded), face, { spaceSkip, xspaceSkip });
+  const nodes = paragraphNodes(shownCase(text, folded), face, spaces);
   if (params === undefined) return rowOfAll(nodes, text.length, () => face);
   return rowsOf(nodes, text.length, params, () => face);
 }
@@ -305,6 +312,7 @@ export function richRows(
   faces: RichFaces,
   params: BreakParams | undefined,
   folded?: Fold,
+  spaces = spacesIn(params),
 ): Row[] {
   const length = runs.reduce((sum, run) => sum + run.text.length, 0);
   const faceOf = (variant: Variant) => faces.variants.get(variant) ?? faces.letter;
@@ -316,8 +324,7 @@ export function richRows(
     ...run,
     face: faceOf(run.variant),
   }));
-  const { spaceSkip, xspaceSkip } = params ?? LATEX_PARAMS;
-  const nodes = richParagraphNodes(set, { spaceSkip, xspaceSkip });
+  const nodes = richParagraphNodes(set, spaces);
   // Where each run starts, for the face a space is set in, found by halves, since a field may
   // hold thousands of runs and a line many spaces.
   const starts: number[] = [];
@@ -640,6 +647,8 @@ export interface Setting {
   face: Face;
   params: BreakParams | undefined;
   folded?: Fold;
+  /** What its spaces are set by (`spacesOf`), where its paragraph can be read. */
+  spaces?: Spaces;
 }
 
 /** Fields whose paragraph special could not be read, which the console has heard of. */
@@ -657,12 +666,13 @@ export function settingFor(id: string, layout: FieldLayout, pageWidth: number): 
   const face = faceFor(layout, layout.fonts);
   const { folded } = layout;
   const paragraph = layout.paragraph === undefined ? undefined : parseParagraph(layout.paragraph);
-  if (paragraph?.inner) return { face, params: undefined, folded };
+  const spaces = paragraph && spacesOf(paragraph);
+  if (paragraph?.inner) return { face, params: undefined, folded, spaces };
   const into = (start: number) => Math.round((layout.x - start) * PT);
   if (paragraph !== undefined) {
     const params = breakParams(paragraph);
     const start = lineStartOf(layout, params.lines, paragraph.hsize, paragraph.leftSkip);
-    return { face, params: startingAt(params, into(start)), folded };
+    return { face, params: startingAt(params, into(start)), folded, spaces };
   }
   if (!unread.has(id)) {
     unread.add(id);
@@ -1070,6 +1080,7 @@ function frameOf(
     placed,
     setting.params,
     setting.folded,
+    setting.spaces?.sfCode !== undefined,
     ready.font.name,
     layout.size,
   ]);
@@ -1243,9 +1254,9 @@ class FieldRows {
     const frame = this.frame;
     if (!frame) return;
     let rows: Row[];
-    const { face, params, folded } = frame.setting;
+    const { face, params, folded, spaces } = frame.setting;
     try {
-      rows = layoutRows(this.text, face, params, folded);
+      rows = layoutRows(this.text, face, params, folded, spaces);
     } catch (error) {
       // The breaker refuses only a font or parameters no real paragraph has; one row still edits.
       console.warn("The overlay could not break the field's lines", error);
@@ -1502,7 +1513,7 @@ function RichField(props: OpenProps) {
   const setting = useMemo(() => settingFor(id, layout, pageWidth), [id, layout, pageWidth]);
   const faces = useMemo(() => richFaces(all, layout), [all, layout]);
   const rowsFor = useCallback(
-    (runs: RichText) => richRows(runs, faces, setting.params, setting.folded),
+    (runs: RichText) => richRows(runs, faces, setting.params, setting.folded, setting.spaces),
     [faces, setting],
   );
   const looks = useMemo(() => {

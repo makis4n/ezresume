@@ -95,7 +95,7 @@ const BULLET_SPECIAL =
   "rt:p:fennel-1.text:hsize=542.02501pt;leftskip=0.0pt;rightskip=0.0pt plus 1.0fil;" +
   "parfillskip=0.0pt plus 1.0fil;pretolerance=100;tolerance=200;emergencystretch=0.0pt;" +
   "hangindent=0.0pt;hangafter=1;parshape=1;inner=0;shape=34.93008pt,507.09492pt;" +
-  "spaceskip=0.0pt;xspaceskip=0.0pt";
+  "spaceskip=0.0pt;xspaceskip=0.0pt;periodsf=3000";
 const BULLET_PARAGRAPH = parseParagraph(BULLET_SPECIAL) as Paragraph;
 
 /** The bullet's special with some values replaced, in decision 0007's order. */
@@ -819,7 +819,8 @@ function compare(page: DrawnPage, id: string, text: string) {
   const layout = page.fields.get(id)?.layout;
   if (!layout) throw new Error(`${id} has no layout`);
   const setting = settingFor(id, layout, page.size.width);
-  const rows = layoutRows(text, setting.face, setting.params, setting.folded);
+  const { face, params, folded, spaces } = setting;
+  const rows = layoutRows(text, face, params, folded, spaces);
   return { rows: rowStarts(text, rows), page: pageLines(page, id), setting, layout };
 }
 
@@ -829,9 +830,9 @@ function compare(page: DrawnPage, id: string, text: string) {
  * spacing; in the case the page folds the field to (`shownCase`).
  */
 function overlayEnds(text: string, setting: Setting): { first: number; last: number; x: number }[] {
-  const { face, params, folded } = setting;
-  const nodes = paragraphNodes(shownCase(text, folded), face, params);
-  const rows = layoutRows(text, face, params, folded);
+  const { face, params, folded, spaces } = setting;
+  const nodes = paragraphNodes(shownCase(text, folded), face, spaces);
+  const rows = layoutRows(text, face, params, folded, spaces);
   return rowEnds(nodes, rows, () => face.spaceGlue().space);
 }
 
@@ -981,15 +982,15 @@ function rowDrift(
   setting: Setting,
   glyphs: readonly GlyphBox[],
 ): { most: number; mean: number; glyphs: number } {
-  const { face, params } = setting;
-  const nodes = paragraphNodes(text, face, params);
+  const { face, params, folded, spaces } = setting;
+  const nodes = paragraphNodes(text, face, spaces);
   const pageX = new Map<number, number>();
   for (const glyph of glyphs)
     if (glyph.offset !== undefined && !pageX.has(glyph.offset)) pageX.set(glyph.offset, glyph.x);
   let most = 0;
   let total = 0;
   let count = 0;
-  for (const row of layoutRows(text, face, params)) {
+  for (const row of layoutRows(text, face, params, folded, spaces)) {
     let x = 0;
     let first: number | undefined;
     for (const node of nodes) {
@@ -1828,6 +1829,32 @@ x\end{document}`;
       // Measured in capitals, as the page folded them to, the rows break elsewhere.
       const capitals = rowStarts(text, layoutRows(text, setting.face, setting.params, "upper"));
       expect(capitals, name).not.toEqual(lines);
+    }
+  }, 60_000);
+
+  it("widens the space after a sentence only where the document does, in a cell too", async () => {
+    // A paragraph and a box TeX never breaks, under LaTeX's own spacing and \\frenchspacing, which
+    // the page says by the space factor of a period.
+    const text = "St. Marrow Bldg. Co. Ltd. Works: No. Four, Dept. Two. Then a sentence.";
+    for (const [job, spacing] of [
+      ["overlay-sentences", ""],
+      ["overlay-french", "\\frenchspacing"],
+    ] as const) {
+      const ids = ["line.text", "cell.text"];
+      const page = await article(
+        job,
+        "\\parindent=0pt",
+        `${spacing}\\rtfield{line.text}{${text}}\\par\\mbox{\\rtfield{cell.text}{${text}}}\\par`,
+        new Map(ids.map((id) => [id, text])),
+      );
+      for (const id of ids) {
+        const { setting } = compare(page, id, text);
+        expect(setting.params === undefined, id).toBe(id === "cell.text");
+        const glyphs = page.glyphs.filter((glyph) => glyph.field === id);
+        const drift = rowDrift(text, setting, glyphs);
+        expect(drift.glyphs, id).toBeGreaterThan(50);
+        expect(drift.most, `${job} ${id}`).toBeLessThan(0.02);
+      }
     }
   }, 60_000);
 

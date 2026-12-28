@@ -563,6 +563,12 @@ export interface TextOptions {
   xspaceSkip?: Glue;
 }
 
+/** What the glue between words is built from besides the font's own. */
+export type Spaces = Pick<TextOptions, "sfCode" | "spaceSkip" | "xspaceSkip">;
+
+/** The space factor codes `\frenchspacing` leaves: LaTeX's, with no punctuation's raised. */
+export const frenchSfCode = (ch: string): number => Math.min(1000, latexSfCode(ch));
+
 /** LaTeX's space factor codes: uppercase 999, sentence-ending punctuation raised, some zero. */
 export function latexSfCode(ch: string): number {
   if (ch >= "A" && ch <= "Z") return 999;

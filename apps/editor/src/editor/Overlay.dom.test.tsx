@@ -44,7 +44,7 @@ const SPECIAL =
   `rt:p:${ID}:hsize=542.02501pt;leftskip=0.0pt;rightskip=0.0pt plus 1.0fil;` +
   "parfillskip=0.0pt plus 1.0fil;pretolerance=100;tolerance=200;emergencystretch=0.0pt;" +
   "hangindent=0.0pt;hangafter=1;parshape=1;inner=0;shape=34.93008pt,507.09492pt;" +
-  "spaceskip=0.0pt;xspaceskip=0.0pt";
+  "spaceskip=0.0pt;xspaceskip=0.0pt;periodsf=3000";
 
 /**
  * A page that sets the field's text of `document` in `font`, every glyph of it, in the case the

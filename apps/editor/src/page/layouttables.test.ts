@@ -179,6 +179,24 @@ describe("pairsOfTfm on a hostile font", () => {
     expect(() => applyLigKern(looping, [code("a"), code("b")])).toThrow();
     expect(pairsOfTfm(looping, [code("a"), code("b")]).ligatures).toEqual([]);
   });
+
+  it("gives up on such a program at once, rather than at each of its pairs", () => {
+    const codes = Array.from({ length: 128 }, (_, i) => i);
+    const rules = codes.map((left): [number, number, number, number] => [left, left, 1, left]);
+    let runs = 0;
+    const counted = new Proxy(with_(rules), {
+      get: (font, key) => {
+        if (key === "ligKern") runs++;
+        return Reflect.get(font, key);
+      },
+    });
+    pairsOfTfm(counted, codes);
+    const all = runs;
+    runs = 0;
+    pairsOfTfm(counted, codes.slice(0, 1));
+    // Reading a character's program costs one read of the table; running one that loops, thousands.
+    expect(all).toBeLessThan(2 * runs + 10 * codes.length);
+  });
 });
 
 // Needs `.engine/` (pnpm --filter @resume-tools/editor fetch-engine).

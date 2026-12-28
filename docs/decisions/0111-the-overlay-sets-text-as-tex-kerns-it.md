@@ -1,6 +1,6 @@
 # 0111. The overlay sets text as TeX kerns, joins and spaces it
 
-Date: 2026-12-28 · Status: proposed. Amends 0004 and 0014
+Date: 2026-12-28 · Status: proposed. Amends 0004, 0007 and 0014
 
 ## Context
 
@@ -44,7 +44,8 @@ start.
 - **Each space its own width.** A row still has one `word-spacing`, that of most of its spaces, and
   lists the spaces TeX sets apart from it by more than a hundredth of a point. The plain overlay puts
   each of those in an element of its own, and the rich one in a decoration of its own. A field TeX
-  never breaks is spaced so too.
+  never breaks is spaced so too. The paragraph special (0007) says whether the document widens the
+  space after a sentence at all, which `\frenchspacing` turns off.
 - **Where TeX shapes nothing across, neither does the browser.** TeX's spaces are glue, and hyperref's
   specials end a word at a link's edges, but a browser kerns across both: Lato kerns r, v, w and y
   with a space. A link, and a space the browser would kern, is isolated (`unicode-bidi: isolate`),

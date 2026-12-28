@@ -265,6 +265,7 @@ describe("the rich editor's caret when its lines are drawn anew", () => {
   let root: Root;
 
   beforeEach(() => {
+    frame.indents = [0];
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -332,23 +333,26 @@ describe("the rich editor's caret when its lines are drawn anew", () => {
   });
 
   it("keeps both ends of a selection in the text when a new page draws the lines anew", () => {
+    // From the first line to the end of the second, whose text moves and whose break is drawn anew,
+    // as a page that indents it does: ProseMirror takes the place beside the text for its end.
     let spacing = 0;
     const text = "It is done now.";
-    const editor = open(text, () => [{ from: 0, to: text.length, wordSpacingSp: spacing }]);
-    // The whole text, whose ends ProseMirror takes the places beside the moved text for; from its
-    // end to its start, as a drag to the left selects it.
+    const editor = open(text, () => [
+      { from: 0, to: 6, wordSpacingSp: 0 },
+      { from: 6, to: text.length, wordSpacingSp: spacing },
+    ]);
     act(() => {
       const { doc } = editor.state;
-      const selection = TextSelection.create(doc, doc.content.size - 1, 1);
+      const selection = TextSelection.create(doc, 4, doc.content.size - 1);
       editor.view.dispatch(editor.state.tr.setSelection(selection));
     });
     spacing = PT;
+    frame.indents = [0, 20];
     act(() => {
       editor.view.dispatch(editor.state.tr.setMeta(BREAKS, true));
     });
     const { anchorNode, anchorOffset } = document.getSelection() as Selection;
-    expect(anchorNode).toBeInstanceOf(Text);
-    expect(anchorOffset).toBe(text.length);
-    expect(focus()).toEqual([text, 0]);
+    expect([(anchorNode as Text).data, anchorOffset]).toEqual(["It is ", 3]);
+    expect(focus()).toEqual(["done now.", 9]);
   });
 });

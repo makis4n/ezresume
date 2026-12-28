@@ -43,12 +43,16 @@ export function pairsOfTfm(
   const programs = new Map(codes.map((code) => [code, ligKernProgram(tfm, code)] as const));
   const kerns: { left: number; right: number; units: number }[] = [];
   const ligatures: TfmLigature[] = [];
+  let settles = true;
   const oneOf = (from: readonly number[]) => {
+    if (!settles) return undefined;
     let made: number[];
     try {
       made = applyLigKern(tfm, [...from]).codes;
     } catch {
-      // A program that never settles, as no real font's, joins nothing.
+      // A program that never settles, as no real font's, joins nothing more: finding that out for
+      // each of its pairs could take seconds.
+      settles = false;
       return undefined;
     }
     const [code] = made;
@@ -219,6 +223,9 @@ export function withTable(font: ArrayBuffer, tag: string, table: Uint8Array): Ar
   return out;
 }
 
+/** The most lookups of a font's `kern` features read, counted again for each that names one. */
+const MAX_LOOKUPS = 4096;
+
 /** The most subtables of a font's kerns read; the tree's fonts have at most a few dozen. */
 const MAX_SUBTABLES = 4096;
 
@@ -368,13 +375,15 @@ function pairTablesOf(view: DataView, gpos: number): number[][] {
   if (system === undefined) return [];
   const wanted = new Set<number>();
   const seen = new Set<number>();
+  let read = MAX_LOOKUPS;
   for (let i = 0; i < u16(system + 4); i++) {
     const index = u16(system + 6 + i * 2);
     const record = features + 2 + index * 6;
     if (seen.has(index) || !isTag(record, "kern")) continue;
     seen.add(index);
     const feature = features + u16(record + 4);
-    for (let k = 0; k < u16(feature + 2); k++) wanted.add(u16(feature + 4 + k * 2));
+    for (let k = 0; k < u16(feature + 2) && read > 0; k++, read--)
+      wanted.add(u16(feature + 4 + k * 2));
   }
   let left = MAX_SUBTABLES;
   return [...wanted]
