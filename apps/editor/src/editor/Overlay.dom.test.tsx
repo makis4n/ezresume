@@ -142,6 +142,27 @@ describe("a rich field open in its editor", () => {
     );
   }
 
+  /** A page with an SVG at a pixel a point, which plain rows are placed by: jsdom lays none out. */
+  function laidOut(): HTMLElement {
+    const page = window.document.createElement("div");
+    const svg = window.document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    Object.assign(svg, { getScreenCTM: () => ({ a: 1 }) });
+    page.append(svg);
+    vi.stubGlobal(
+      "DOMPoint",
+      class {
+        constructor(
+          readonly x: number,
+          readonly y: number,
+        ) {}
+        matrixTransform() {
+          return this;
+        }
+      },
+    );
+    return page;
+  }
+
   /** The editor's element, once its web font has registered and it has mounted. */
   async function mounted(): Promise<HTMLElement & { editor: Editor }> {
     for (let tries = 0; tries < 50; tries++) {
@@ -164,23 +185,7 @@ describe("a rich field open in its editor", () => {
     const id = "fennel.title";
     const text = "Shipped it. Then led it.";
     const edited = apply(document0, { type: "text", field: id, text });
-    // jsdom lays nothing out; a page's SVG at a pixel a point is all the rows are placed by.
-    const page = window.document.createElement("div");
-    const svg = window.document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    Object.assign(svg, { getScreenCTM: () => ({ a: 1 }) });
-    page.append(svg);
-    vi.stubGlobal(
-      "DOMPoint",
-      class {
-        constructor(
-          readonly x: number,
-          readonly y: number,
-        ) {}
-        matrixTransform() {
-          return this;
-        }
-      },
-    );
+    const page = laidOut();
     show(edited, shownIn(roman, edited, undefined, id), id, 14, page);
     for (let tries = 0; tries < 50 && !host.querySelector(".overlay span"); tries++)
       await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
@@ -208,6 +213,31 @@ describe("a rich field open in its editor", () => {
     expect(commands.at(-1)).toEqual({ type: "text", field: id, text: "Shipped it. xThen led it." });
     expect(box.textContent).toBe("Shipped it. xThen led it.");
     expect(caret()).toBe(13);
+  });
+
+  it("keeps what is selected in a plain field when a page brings it another font", async () => {
+    // The first € of a field brings TS1, and with it a new stack of families for the rows.
+    const id = "fennel.title";
+    const text = "Raised 5 pounds a day.";
+    const edited = apply(document0, { type: "text", field: id, text });
+    const page = laidOut();
+    show(edited, shownIn(roman, edited, undefined, id), id, 3, page);
+    for (let tries = 0; tries < 50 && !host.querySelector(".overlay")?.textContent; tries++)
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    const box = host.querySelector(".overlay") as HTMLElement;
+    const line = box.firstChild?.firstChild as Text;
+    const selection = window.document.getSelection() as Selection;
+    selection.setBaseAndExtent(line, 15, line, 9);
+    expect(selection.toString()).toBe("pounds");
+    const next = shownIn(roman, edited, undefined, id);
+    next.page.fields
+      .get(id)
+      ?.layout?.fonts.push({ font: fontOf("ts1-lmr10", "cmr10"), size: 10, glyphs: 1, letters: 0 });
+    show(edited, next, id, 3, page);
+    expect(box.style.fontFamily).toContain("rt-ts1-lmr10");
+    expect(box.firstChild?.firstChild).not.toBe(line);
+    expect(selection.toString()).toBe("pounds");
+    expect([selection.anchorOffset, selection.focusOffset]).toEqual([15, 9]);
   });
 
   it("keeps its editor and its text when a page brings a letter font it has not had", async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { RichText } from "@resume-tools/resume-model";
 import type { Editor } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -332,19 +333,22 @@ describe("the rich editor's caret when its lines are drawn anew", () => {
 
   it("keeps both ends of a selection in the text when a new page draws the lines anew", () => {
     let spacing = 0;
-    const editor = open("It is done now.", (text) => [
-      { from: 0, to: text.length, wordSpacingSp: spacing },
-    ]);
+    const text = "It is done now.";
+    const editor = open(text, () => [{ from: 0, to: text.length, wordSpacingSp: spacing }]);
+    // The whole text, whose ends ProseMirror takes the places beside the moved text for; from its
+    // end to its start, as a drag to the left selects it.
     act(() => {
-      editor.commands.setTextSelection({ from: 7, to: 11 });
+      const { doc } = editor.state;
+      const selection = TextSelection.create(doc, doc.content.size - 1, 1);
+      editor.view.dispatch(editor.state.tr.setSelection(selection));
     });
     spacing = PT;
     act(() => {
       editor.view.dispatch(editor.state.tr.setMeta(BREAKS, true));
     });
-    const selection = document.getSelection() as Selection;
-    expect(selection.anchorNode).toBeInstanceOf(Text);
-    expect(selection.toString()).toBe("done");
-    expect(focus()).toEqual(["It is done now.", 10]);
+    const { anchorNode, anchorOffset } = document.getSelection() as Selection;
+    expect(anchorNode).toBeInstanceOf(Text);
+    expect(anchorOffset).toBe(text.length);
+    expect(focus()).toEqual([text, 0]);
   });
 });

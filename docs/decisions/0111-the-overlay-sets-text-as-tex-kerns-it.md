@@ -27,21 +27,28 @@ start.
   ligatures as a `liga` feature, in the `GSUB` table opentype.js writes, and the kerns as a `kern`
   feature in a `GPOS` table that we write (`layouttables.ts`), since opentype.js writes none and
   Chrome ignored the older `kern` table in these fonts. The kerns are by class, which keeps every
-  font of the TeX tree within the table's 16-bit offsets. The program itself is run to find them, so
-  the breaker and the browser cannot disagree.
+  font of the TeX tree within the table's 16-bit offsets. The program itself is run to find them. A
+  ligature is a glyph of its own for each character it may start with, since TeX kerns a letter with
+  that character before it joins it to the next: `T--` has T's kern before a hyphen, not before a dash.
 - **¿ and ¡ stay out.** TeX's fonts join them from a mark and a backquote, which the generator keeps
   apart as they were typed, so the web font does too.
-- **XeTeX's fonts.** The browser sets the file's own kerns and ligatures, and the breaker counts them
-  as XeTeX's shaping does: `liga` and `ccmp` ligatures, then `GPOS` pair kerns of the Latin script,
-  or of the default one. We read that table ourselves, because opentype.js does not read the extension
-  lookups that Source Sans Pro and Lato keep theirs in. No kern follows a hyphen, where XeTeX ends the
-  word it shapes. A table that makes no sense gives no kerns, never an error.
+- **XeTeX's fonts.** The browser sets the file's own kerns and ligatures, and the breaker counts
+  them as XeTeX's shaping does: the default language's `liga` and `ccmp` ligatures, then `GPOS` pair
+  kerns, of the Latin script or of the default one. We read that table ourselves, because
+  opentype.js does not read the extension lookups that Source Sans Pro and Lato keep theirs in.
+  XeTeX shapes what a hyphen parts by itself while it looks for breaks and joins it again in a
+  finished line, so a kern after a hyphen counts for a line's spaces and not for its breaks. A table
+  that makes no sense gives no kerns, never an error.
 - **`Face.shape` replaces `Face.ligKern`.** A face says how its font sets a run of its codes, whatever
   kind of font it is, and the breaker no longer knows of TFMs.
 - **Each space its own width.** A row still has one `word-spacing`, that of most of its spaces, and
   lists the spaces TeX sets apart from it by more than a hundredth of a point. The plain overlay puts
-  each of those in an element of its own, and the rich one in a decoration of its own.
-
+  each of those in an element of its own, and the rich one in a decoration of its own. A field TeX
+  never breaks is spaced so too.
+- **Where TeX shapes nothing across, neither does the browser.** TeX's spaces are glue, and hyperref's
+  specials end a word at a link's edges, but a browser kerns across both: Lato kerns r, v, w and y
+  with a space. A link, and a space the browser would kern, is isolated (`unicode-bidi: isolate`),
+  which ends a browser's shaping run.
 - **A field's other fonts before the browser's serif.** The overlay's font family names the web fonts
   of all the field's fonts, in the order the breaker looks for a character in them, a variant's own
   companion first. `Đ` is drawn and measured as the glyph T1's fonts name `Ð`, as LaTeX sets it.
@@ -55,8 +62,8 @@ No dependency is added.
 
 ## Measured
 
-Against real XeTeX output, on the invented template and on Awesome-CV in its own font and in Roboto,
-every glyph of a paragraph of ordinary sentences is within 0.02 pt of the page's in its row, and the
+Against real XeTeX output, on the invented template and on Awesome-CV in its own font, in Roboto and
+in Lato, every glyph of a paragraph of ordinary sentences, or of hyphened words, is within 0.02 pt of the page's in its row, and the
 rows break where XeTeX's lines do. Before, 0014 measured up to 0.96 pt.
 
 In Chrome, over the same fields, before and after; AltaCV's furthest letter before leaves out the
@@ -68,8 +75,13 @@ bullet that opened broken in two, whose last word was on another line:
 | AltaCV | 12 of 27, now 0 | 1.99 px, now 0.16 px |
 | Awesome-CV | 14 of 39, now 0 | 1.95 px, now 0.65 px |
 
+What the samples do not hold was measured by itself, after a review found it off by up to 5 pixels:
+four links in a line (0.10 px at most, in Jake's Resume in two fonts and Awesome-CV in two), Awesome-CV
+set in Lato (0.22 px), a justified bullet of hyphened words (0.27 px), and double hyphens after capitals
+in Charter (0.09 px).
+
 Typing random sentences letter by letter into a rich field of Awesome-CV scrambled the text in 6 of 7
-runs before. After, 25 runs over the three templates, 5,900 letters with deletions among them,
+runs before. After, 41 runs over the three templates, 9,300 letters with deletions among them,
 scrambled none.
 
 A keystroke in a two-line Awesome-CV bullet took 4.8 ms at the median, 5.5 ms at most, against 3.7 ms

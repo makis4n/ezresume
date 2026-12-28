@@ -84,8 +84,8 @@ export interface NativeFontFile extends NativeOutlines {
   /** The kern XeTeX's shaping sets between two glyphs, in font units; 0 for none (decision 0111). */
   kernOf: (left: number, right: number) => number;
   /**
-   * A run of glyphs with the ligatures XeTeX's shaping joins in it, those of `liga` and `ccmp`, and
-   * for each glyph left the index of the first it came from (decision 0111).
+   * A run of glyphs with the ligatures XeTeX's shaping joins in it, those of `liga` and `ccmp` in
+   * the default language (`shapedFeatures`), and for each glyph left the index of the first it came from (decision 0111).
    */
   join: (glyphs: readonly number[]) => { glyphs: number[]; source: number[] };
   /**
@@ -418,21 +418,28 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const LIGATURE_FEATURES = new Set(["ccmp", "liga"]);
 
 /**
- * The ligatures of a font's `liga` and `ccmp` features, in every script, each as its glyph and
+ * The ligatures of a font's `liga` and `ccmp` features, in every script, or, when `shaped`, only
+ * those XeTeX's shaping takes (`shapedFeatures`), as Latin Modern joins ij only in Dutch; each as its glyph and
  * the glyphs it is made of, in the order of the font's lookups, of the glyphs the font has, within
  * a budget of their own. Extension lookups are read through. A table opentype.js did not parse as
  * expected gives no ligatures rather than an error, so that the glyphs keep the text the character
  * map gives them.
  */
-function ligaturesOf(font: Font, count: number): { glyph: number; components: number[] }[] {
+function ligaturesOf(
+  font: Font,
+  count: number,
+  shaped = false,
+): { glyph: number; components: number[] }[] {
   const ligatures: { glyph: number; components: number[] }[] = [];
   try {
     const gsub = font.tables.gsub as unknown as Gsub | undefined;
     if (!isObject(gsub) || !Array.isArray(gsub.features) || !Array.isArray(gsub.lookups)) return [];
     const indexes = new Set<number>();
-    for (const { tag, feature } of gsub.features)
-      if (LIGATURE_FEATURES.has(tag))
+    const taken = shaped ? shapedFeatures(gsub) : undefined;
+    gsub.features.forEach(({ tag, feature }, i) => {
+      if (LIGATURE_FEATURES.has(tag) && (taken === undefined || taken.has(i)))
         for (const index of feature.lookupListIndexes) indexes.add(index);
+    });
     const left = budget();
     for (const index of [...indexes].sort((a, b) => a - b))
       for (const { type, table } of subtablesOf(gsub.lookups[index], left)) {
@@ -660,7 +667,7 @@ export function parseNativeFont(bytes: Uint8Array): NativeFontFile {
   const join = (run: readonly number[]) => {
     if (ligatures === undefined) {
       ligatures = new Map();
-      for (const ligature of ligaturesOf(font, count)) {
+      for (const ligature of ligaturesOf(font, count, true)) {
         const [first = -1] = ligature.components;
         const alike = ligatures.get(first);
         if (alike === undefined) ligatures.set(first, [ligature]);

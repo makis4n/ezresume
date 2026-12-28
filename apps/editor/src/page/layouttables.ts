@@ -18,6 +18,9 @@ export interface TfmLigature {
   code: number;
 }
 
+/** The most ligatures of a font's program followed; the TeX tree's fonts have at most 313. */
+const MAX_LIGATURES = 4096;
+
 /** The most characters TeX's fonts join in one glyph, as `ffi` and `---` do. */
 const LONGEST = 3;
 
@@ -28,7 +31,8 @@ const isKern = (ins: LigKern) => ins.op >= 128;
  * What a TFM's program does between each two of `codes`: the kerns, in thousandths of an em, and
  * the ligatures that leave one glyph of two characters or of three, each found by running the
  * program itself, so that a font's own chain, as `ffi` from `ff` and `i`, is followed as TeX
- * follows it. A ligature that keeps one of its characters, which no font of the tree's templates
+ * follows it. TeX kerns a letter with the character after it before it joins that with the next, so
+ * a kern before a ligature is the one before its first character. A ligature that keeps one of its characters, which no font of the tree's templates
  * has, is left out, since `GSUB`'s ligatures replace all of theirs.
  */
 export function pairsOfTfm(
@@ -40,13 +44,19 @@ export function pairsOfTfm(
   const kerns: { left: number; right: number; units: number }[] = [];
   const ligatures: TfmLigature[] = [];
   const oneOf = (from: readonly number[]) => {
-    const made = applyLigKern(tfm, [...from]).codes;
+    let made: number[];
+    try {
+      made = applyLigKern(tfm, [...from]).codes;
+    } catch {
+      // A program that never settles, as no real font's, joins nothing.
+      return undefined;
+    }
     const [code] = made;
     return made.length === 1 && code !== undefined && known.has(code) ? code : undefined;
   };
   const follow = (from: readonly number[], last: number) => {
     for (const [next, ins] of programs.get(last) ?? []) {
-      if (isKern(ins) || !known.has(next)) continue;
+      if (isKern(ins) || !known.has(next) || ligatures.length >= MAX_LIGATURES) continue;
       const code = oneOf([...from, next]);
       if (code === undefined) continue;
       ligatures.push({ from: [...from, next], code });
@@ -311,12 +321,13 @@ export function kernsOfFile(bytes: Uint8Array): (left: number, right: number) =>
     if (had !== undefined) return had;
     let kern = 0;
     for (const lookup of tables)
-      for (const at of lookup) {
+      for (let i = 0; i < lookup.length; i++) {
         let set: number | undefined;
         try {
-          set = setBy(at, left, right);
+          set = setBy(lookup[i] as number, left, right);
         } catch {
-          set = undefined;
+          // It points past the file's end: left out from here on, rather than tried for each pair.
+          lookup.splice(i--, 1);
         }
         if (set === undefined) continue;
         kern += set;
@@ -356,9 +367,12 @@ function pairTablesOf(view: DataView, gpos: number): number[][] {
   const system = systemOf("latn") ?? systemOf("DFLT");
   if (system === undefined) return [];
   const wanted = new Set<number>();
+  const seen = new Set<number>();
   for (let i = 0; i < u16(system + 4); i++) {
-    const record = features + 2 + u16(system + 6 + i * 2) * 6;
-    if (!isTag(record, "kern")) continue;
+    const index = u16(system + 6 + i * 2);
+    const record = features + 2 + index * 6;
+    if (seen.has(index) || !isTag(record, "kern")) continue;
+    seen.add(index);
     const feature = features + u16(record + 4);
     for (let k = 0; k < u16(feature + 2); k++) wanted.add(u16(feature + 4 + k * 2));
   }

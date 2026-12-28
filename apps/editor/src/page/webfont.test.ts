@@ -93,8 +93,11 @@ describe("buildWebFont on cmr10", () => {
       ["fi", 12],
       ["ffi", 14],
       ["---", 124],
-    ] as const)
-      expect(font.glyphs.get(made(text) ?? 0)?.name, text).toBe(`code${code}`);
+    ] as const) {
+      const glyph = font.glyphs.get(made(text) ?? 0);
+      expect(glyph?.name, text).toBe(`code${code}.${text.charCodeAt(0)}`);
+      expect(glyph?.advanceWidth, text).toBe(Math.round(glyphOf(outlines, code)?.w ?? NaN));
+    }
     const kern = kernsOfFile(new Uint8Array(webFontOf(page)));
     expect(kern(at("A"), at("V"))).toBe(-111);
     expect(kern(at("o"), at("c"))).toBe(28);
@@ -113,8 +116,9 @@ describe("buildWebFont on cmr10", () => {
       (name, code) => name !== ".notdef" && glyphOf(outlines, code) !== undefined,
     );
     expect(font.glyphs.get(0)?.name).toBe(".notdef");
-    // Every drawn code, and the no-break space, which no code of cmr10 is typed as.
-    expect(font.glyphs.length).toBe(1 + drawn.length + 1);
+    // Every drawn code, a copy for each ligature, and the no-break space, which no code of cmr10 is
+    // typed as.
+    expect(font.glyphs.length).toBe(1 + drawn.length + ligaturesOf(font).length + 1);
     for (const name of ["a", "fi", "Omega", "endash", "quotedblleft"]) {
       const code = codeOf(name);
       const outline = outlines.glyphs[name];
@@ -337,6 +341,20 @@ describe.skipIf(!engineAvailable())("webFontOf over TeX Live", () => {
   const fonts = new FontLibrary(new TexLiveIndex(manifest), async (path) =>
     readFileSync(join(ENGINE_DIR, "files", path)),
   );
+
+  it("sets a ligature as far from the letter before it as TeX does, by its first character", async () => {
+    // Charter's T kerns with a hyphen, and not with a dash: TeX sets T-- with the first, since it
+    // reads the hyphen before it joins the two, and T– with the second.
+    const page = (await fonts.load("bchr8t")) as PageFont;
+    const bytes = webFontOf(page);
+    const font = parse(bytes);
+    const kern = kernsOfFile(new Uint8Array(bytes));
+    const [t, hyphen, dash] = ["T", "-", "–"].map((char) => font.charToGlyphIndex(char));
+    const joined = ligaturesOf(font).find(({ sub }) => sub.join() === `${hyphen},${hyphen}`)?.by;
+    expect(kern(t ?? 0, hyphen ?? 0)).toBeLessThan(-100);
+    expect(kern(t ?? 0, joined ?? 0)).toBe(kern(t ?? 0, hyphen ?? 0));
+    expect(kern(t ?? 0, dash ?? 0)).toBe(0);
+  });
 
   it("builds Latin Modern in T1, its space from its TFM, and Times, a virtual font", async () => {
     for (const [name, sample] of [

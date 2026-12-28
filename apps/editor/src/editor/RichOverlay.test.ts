@@ -89,9 +89,9 @@ describe("TeX's lines as decorations", () => {
     // A position in the document is one past its offset in the text.
     expect(styles).toEqual([
       [1, 8, "word-spacing: 1px"],
-      [8, 9, "word-spacing: 3px"],
+      [8, 9, "word-spacing: 3px; unicode-bidi: isolate"],
       [9, 19, "word-spacing: 1px"],
-      [22, 23, "word-spacing: 2px"],
+      [22, 23, "word-spacing: 2px; unicode-bidi: isolate"],
     ]);
   });
 

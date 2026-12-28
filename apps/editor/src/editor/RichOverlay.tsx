@@ -197,13 +197,19 @@ function breaksOf(doc: ProseMirrorNode, layout: Layout): Breaks {
     if (spacing !== 0 && to > from)
       decorations.push(Decoration.inline(from, to, { style: `word-spacing: ${spacing}px` }));
   };
+  // A space set apart is shaped by itself, so that no letter beside it is kerned with it.
+  const apart = (from: number, to: number, wordSpacingSp: number) => {
+    const spacing = frame ? wordSpacingSp * frame.pxPerSp : 0;
+    const style = `word-spacing: ${spacing}px; unicode-bidi: isolate`;
+    if (to > from) decorations.push(Decoration.inline(from, to, { style }));
+  };
   lines.forEach((line, i) => {
     let at = line.from;
     // The spaces' offsets are the text's, and the line's its positions in the document.
     const shift = line.from - (rows[i]?.from ?? 0);
     for (const each of line.apart ?? []) {
       space(at, each.from + shift, line.wordSpacingSp);
-      space(each.from + shift, each.to + shift, each.wordSpacingSp);
+      apart(each.from + shift, each.to + shift, each.wordSpacingSp);
       at = each.to + shift;
     }
     space(at, line.to, line.wordSpacingSp);
@@ -349,7 +355,8 @@ function styleFor(
     `${at} strong { font-weight: normal; ${font("bold")} }`,
     `${at} em { font-style: normal; ${font("italic")} }`,
     `${at} strong em, ${at} em strong { ${font("boldItalic")} }`,
-    `${at} .ProseMirror a { color: inherit; text-decoration: underline #0a7; }`,
+    // Shaped by itself: hyperref's specials end TeX's kerns and ligatures at a link's edges.
+    `${at} .ProseMirror a { color: inherit; text-decoration: underline #0a7; unicode-bidi: isolate; }`,
     `${at} img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }`,
     `${at} .ProseMirror-hideselection *::selection { background: transparent; }`,
     `${at} .ProseMirror-hideselection { caret-color: transparent; }`,

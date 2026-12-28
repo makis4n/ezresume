@@ -161,6 +161,26 @@ describe("kernsOfFile on a file that makes no sense", () => {
   });
 });
 
+describe("pairsOfTfm on a hostile font", () => {
+  /** cmr10 with its program rewritten: character `left` meets `right` with `op` and `remainder`. */
+  const with_ = (rules: [left: number, right: number, op: number, remainder: number][]) => {
+    const ligKern = rules.map(([, next, op, remainder]) => ({ skip: 128, next, op, remainder }));
+    const chars = [...cmr10.chars];
+    rules.forEach(([left], i) => {
+      const info = chars[left];
+      if (info) chars[left] = { ...info, tag: 1, remainder: i };
+    });
+    return { ...cmr10, ligKern, chars };
+  };
+
+  it("joins nothing by a program that never settles, and throws at nothing", () => {
+    // `=:|` keeps the right character and makes the left one again, for ever.
+    const looping = with_([[code("a"), code("b"), 1, code("a")]]);
+    expect(() => applyLigKern(looping, [code("a"), code("b")])).toThrow();
+    expect(pairsOfTfm(looping, [code("a"), code("b")]).ligatures).toEqual([]);
+  });
+});
+
 // Needs `.engine/` (pnpm --filter @resume-tools/editor fetch-engine).
 describe.skipIf(!engineAvailable())("the kerns and ligatures of TeX Live's own fonts", () => {
   const read = (name: string) => {
@@ -180,6 +200,17 @@ describe.skipIf(!engineAvailable())("the kerns and ligatures of TeX Live's own f
       for (const pair of ["AV", "To", "Ty"]) expect(kern(pair), `${name} ${pair}`).toBeLessThan(0);
       expect(kern("nn"), name).toBe(0);
     }
+  });
+
+  it("joins only what the default language joins, as XeTeX and the browser do", () => {
+    // Latin Modern joins ij in Dutch and fk in no language of the Latin script by default.
+    const file = read("lmroman10-regular.otf");
+    for (const word of ["Beijing", "Kafka"]) {
+      const glyphs = [...word].map((char) => file.glyphFor(char) ?? -1);
+      expect(file.join(glyphs).glyphs, word).toEqual(glyphs);
+    }
+    const fi = [..."fi"].map((char) => file.glyphFor(char) ?? -1);
+    expect(file.join(fi).glyphs).toHaveLength(1);
   });
 
   it("joins a run as the font does, and says which character each glyph starts at", () => {

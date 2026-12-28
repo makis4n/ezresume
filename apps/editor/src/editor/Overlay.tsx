@@ -81,8 +81,9 @@ export interface Row {
    */
   wordSpacingSp: number;
   /**
-   * The spaces TeX sets apart from those, in the text's order: wider after a sentence, and after a
-   * comma on a line it stretches (tex.web §1041–1044); left out where there are none.
+   * The spaces set apart from those, in the text's order: those TeX sets wider, after a sentence,
+   * and after a comma on a line it stretches (tex.web §1041–1044), and those the browser would kern
+   * with a letter beside them (`Face.kernsSpace`); left out where there are none.
    */
   apart?: SpaceApart[];
 }
@@ -99,9 +100,13 @@ const ALIKE = PT / 100;
 
 /**
  * What a line's spaces are set wider by: what most of them are, on average, and each of the rest
- * by itself, so that each word starts where TeX starts it (decision 0111).
+ * by itself, so that each word starts where TeX starts it (decision 0111). The spaces in `kerned`
+ * are each by itself however wide.
  */
-function spacings(spaces: readonly SpaceApart[]): Pick<Row, "wordSpacingSp" | "apart"> {
+function spacings(
+  spaces: readonly SpaceApart[],
+  kerned: ReadonlySet<SpaceApart>,
+): Pick<Row, "wordSpacingSp" | "apart"> {
   const groups = new Map<number, SpaceApart[]>();
   for (const space of spaces) {
     const key = [...groups.keys()].find((each) => Math.abs(each - space.wordSpacingSp) <= ALIKE);
@@ -110,7 +115,7 @@ function spacings(spaces: readonly SpaceApart[]): Pick<Row, "wordSpacingSp" | "a
   }
   const most = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a));
   const wordSpacingSp = most.reduce((sum, each) => sum + each.wordSpacingSp, 0) / most.length;
-  const apart = spaces.filter((space) => !most.includes(space));
+  const apart = spaces.filter((space) => kerned.has(space) || !most.includes(space));
   return apart.length === 0 ? { wordSpacingSp } : { wordSpacingSp, apart };
 }
 
@@ -148,40 +153,75 @@ export function spaceWidths(
 /** A space between words in the breaker's list. */
 type Space = Extract<BreakNode, { kind: "glue" }>;
 
+/** The code of the character set right before the space at `at` among a line's nodes, or after it. */
+function codeBeside(nodes: readonly BreakNode[], at: number, step: -1 | 1): number | undefined {
+  for (let i = at + step; ; i += step) {
+    const node = nodes[i];
+    if (node === undefined || node.kind === "glue") return undefined;
+    if (node.kind === "box") return node.code;
+  }
+}
+
 /**
  * The rows a paragraph's nodes are set in, for a text of `length` characters: TeX's lines for
  * `params`. The rows tile the text (`lineRanges`), so joining them gives it back.
  *
  * Each row's word spacing makes its spaces as wide as TeX sets them on the line, each of them
- * (`spacings`): the browser sets every space at its font's interword space, `browserSpace`, where
- * TeX sets a wider one after a sentence, or `\spaceskip` when a template sets it, and shares the
+ * (`spacings`): the browser sets every space at the interword space of its font, `faceOf`, where TeX
+ * sets a wider one after a sentence, or `\spaceskip` when a template sets it, and shares the
  * line's shortfall between its spaces and its skips (`spaceWidths`).
  */
 function rowsOf(
   nodes: BreakNode[],
   length: number,
   params: BreakParams,
-  browserSpace: (space: Space) => number,
+  faceOf: (space: Space) => Face,
 ): Row[] {
   const { leftSkip, rightSkip, parFillSkip } = params;
   const lines = breakLines(nodes, params);
   const rows = lineRanges(nodes, lines, length).map((range, i): Row => {
     const line = lines[i];
-    const spaces = line
-      ? nodes.slice(line.from, line.breakAt).filter((node): node is Space => node.kind === "glue")
-      : [];
+    const set = line ? nodes.slice(line.from, line.breakAt) : [];
+    const spaces = set.filter((node): node is Space => node.kind === "glue");
     if (line === undefined || spaces.length === 0)
       return { from: range.from, to: range.to, wordSpacingSp: 0 };
     const skips =
       i === lines.length - 1 ? [leftSkip, rightSkip, parFillSkip] : [leftSkip, rightSkip];
-    const natural = skips.reduce((sum, skip) => sum + skip.width, line.natural);
-    const set = spaceWidths(spaces, skips, line.width - natural).map((width, k) => {
-      const space = spaces[k] as Space;
-      return { from: space.offset, to: space.end, wordSpacingSp: width - browserSpace(space) };
-    });
-    return { from: range.from, to: range.to, ...spacings(set) };
+    const natural =
+      skips.reduce((sum, skip) => sum + skip.width, line.natural) +
+      set.reduce((sum, node) => sum + (node.kind === "disc" ? (node.packed ?? 0) : 0), 0);
+    const widths = spaceWidths(spaces, skips, line.width - natural);
+    return { from: range.from, to: range.to, ...spacingsIn(set, widths, faceOf) };
   });
   return rows.length > 0 ? rows : [{ from: 0, to: length, wordSpacingSp: 0 }];
+}
+
+/** How the browser is to set the spaces of a line's nodes (`spacings`), whose widths are `widths`. */
+function spacingsIn(
+  nodes: readonly BreakNode[],
+  widths: readonly number[],
+  faceOf: (space: Space) => Face,
+): Pick<Row, "wordSpacingSp" | "apart"> {
+  const kerned = new Set<SpaceApart>();
+  const spaces: SpaceApart[] = [];
+  nodes.forEach((space, i) => {
+    if (space.kind !== "glue") return;
+    const face = faceOf(space);
+    const width = widths[spaces.length] ?? space.width;
+    const each = {
+      from: space.offset,
+      to: space.end,
+      wordSpacingSp: width - face.spaceGlue().space,
+    };
+    spaces.push(each);
+    if (face.kernsSpace?.(codeBeside(nodes, i, -1), codeBeside(nodes, i, 1))) kerned.add(each);
+  });
+  return spaces.length === 0 ? { wordSpacingSp: 0 } : spacings(spaces, kerned);
+}
+
+/** The one row of a field TeX never breaks, whose spaces it sets at their own widths. */
+function rowOfAll(nodes: BreakNode[], length: number, faceOf: (space: Space) => Face): Row[] {
+  return [{ from: 0, to: length, ...spacingsIn(nodes, [], faceOf) }];
 }
 
 /**
@@ -214,10 +254,10 @@ export function layoutRows(
   params: BreakParams | undefined,
   folded?: Fold,
 ): Row[] {
-  if (params === undefined) return [{ from: 0, to: text.length, wordSpacingSp: 0 }];
-  const { spaceSkip, xspaceSkip } = params;
+  const { spaceSkip, xspaceSkip } = params ?? LATEX_PARAMS;
   const nodes = paragraphNodes(shownCase(text, folded), face, { spaceSkip, xspaceSkip });
-  return rowsOf(nodes, text.length, params, () => face.spaceGlue().space);
+  if (params === undefined) return rowOfAll(nodes, text.length, () => face);
+  return rowsOf(nodes, text.length, params, () => face);
 }
 
 /**
@@ -267,7 +307,6 @@ export function richRows(
   folded?: Fold,
 ): Row[] {
   const length = runs.reduce((sum, run) => sum + run.text.length, 0);
-  if (params === undefined) return [{ from: 0, to: length, wordSpacingSp: 0 }];
   const faceOf = (variant: Variant) => faces.variants.get(variant) ?? faces.letter;
   const shown =
     folded === undefined || folded === "mixed"
@@ -277,7 +316,7 @@ export function richRows(
     ...run,
     face: faceOf(run.variant),
   }));
-  const { spaceSkip, xspaceSkip } = params;
+  const { spaceSkip, xspaceSkip } = params ?? LATEX_PARAMS;
   const nodes = richParagraphNodes(set, { spaceSkip, xspaceSkip });
   // Where each run starts, for the face a space is set in, found by halves, since a field may
   // hold thousands of runs and a line many spaces.
@@ -297,7 +336,9 @@ export function richRows(
     }
     return set[low]?.face ?? faces.letter;
   };
-  return rowsOf(nodes, length, params, (space) => faceAt(space.offset).spaceGlue().space);
+  const faceAtSpace = (space: Space) => faceAt(space.offset);
+  if (params === undefined) return rowOfAll(nodes, length, faceAtSpace);
+  return rowsOf(nodes, length, params, faceAtSpace);
 }
 
 /** The fonts a character `font` lacks is looked for in, in their order (`richFaces`). */
@@ -440,8 +481,8 @@ function texFace(font: PageFont, size: number): Face {
  * makes `\fontdimen2`, with half of it to stretch and a third to shrink, and a third more after a
  * sentence, as XeTeX gives every native font its `\fontdimen3`, `4` and `7`; and the ligatures and
  * kerns XeTeX's shaping sets within a word (`NativeFontFile.join`, `kernOf`), which the browser sets
- * too from the same file (decision 0111). XeTeX ends a word it shapes after a hyphen, where it may
- * break the line, so no kern comes after one. Its slant is its file's (`NativeFontFile.slant`), and a glyph's italic correction what
+ * too from the same file (decision 0111). A kern after a hyphen it sets in a finished line, and not
+ * where it looks for breaks (`Face.kernsPastHyphens`). Its slant is its file's (`NativeFontFile.slant`), and a glyph's italic correction what
  * its outline reaches past its advance, as XeTeX measures both. A font whose file could not be
  * read measures every character as nothing.
  *
@@ -493,14 +534,25 @@ function nativeFace(
       const { glyphs: codes, source } = file.join(glyphs);
       const kernAfter = codes.map((glyph, k) => {
         const next = codes[k + 1];
-        return next === undefined || glyph === hyphen
-          ? 0
-          : Math.round(file.kernOf(glyph, next) * scale);
+        return next === undefined ? 0 : Math.round(file.kernOf(glyph, next) * scale);
       });
       return { codes, source, kernAfter };
     },
+    kernsPastHyphens: true,
+    kernsSpace: (before, after) =>
+      file !== undefined &&
+      SPACES.some((char) => {
+        const space = file.glyphFor(char);
+        if (space === undefined) return false;
+        const kerns = (left: number | undefined, right: number | undefined) =>
+          left !== undefined && right !== undefined && file.kernOf(left, right) !== 0;
+        return kerns(before, space) || kerns(space, after);
+      }),
   };
 }
+
+/** What a text spells a space between words as. */
+const SPACES = [" ", "\u{a0}"];
 
 /** A font's face at the size the page uses it, by its kind. */
 function faceOf({ font, size, extend, slant, letterSpace, features }: SizedFont): Face {
@@ -1034,6 +1086,16 @@ const LINE_BREAKS = /\r\n|[\t\n\r\u2028\u2029]/g;
  */
 const REFUSED = /^(insertParagraph|insertLineBreak|format|history)/;
 
+/** What is selected in the rows, by offsets in the text: where it starts, and where it ends. */
+interface Selected {
+  anchor: number;
+  focus: number;
+}
+
+/** A caret at an offset, if there is one. */
+const caretAt = (offset: number | undefined): Selected | undefined =>
+  offset === undefined ? undefined : { anchor: offset, focus: offset };
+
 /**
  * The overlay's rows in the DOM, drawn by hand rather than by React, since the browser edits them
  * too: the field's text broken as TeX will break it, one `<div>` per line.
@@ -1048,10 +1110,10 @@ class FieldRows {
   ) {}
 
   /**
-   * Take a frame, from a new page or font, and draw the rows in it with the caret put at `caret`;
-   * a frame the rows are already in changes nothing.
+   * Take a frame, from a new page or font, and draw the rows in it with what was selected in them
+   * selected again; a frame the rows are already in changes nothing.
    */
-  place(frame: Frame, caret: number | undefined) {
+  place(frame: Frame, selected?: Selected) {
     if (this.frame?.key === frame.key) return;
     this.frame = frame;
     const width = frame.widths[0];
@@ -1065,7 +1127,7 @@ class FieldRows {
       lineHeight: `${frame.lineHeightPx}px`,
       textTransform: textTransform(frame.setting.folded),
     });
-    this.draw(caret);
+    this.draw(selected);
   }
 
   /**
@@ -1080,7 +1142,7 @@ class FieldRows {
       .replace(LINE_BREAKS, " ");
     const changed = text !== this.text;
     this.text = text;
-    this.draw(caret);
+    this.draw(caretAt(caret));
     return changed;
   }
 
@@ -1111,7 +1173,7 @@ class FieldRows {
     }
     if (edit === undefined) return false;
     this.text = edit.text;
-    this.draw(edit.offset);
+    this.draw(caretAt(edit.offset));
     return true;
   }
 
@@ -1123,11 +1185,28 @@ class FieldRows {
       : undefined;
   }
 
-  /** Put the caret at an offset in the text. */
-  put(offset: number) {
+  /** What is selected in the rows, or undefined when the selection is not in them. */
+  selected(): Selected | undefined {
+    const selection = document.getSelection();
+    const focus = this.caret();
+    const anchor =
+      selection?.anchorNode && this.offsetOf(selection.anchorNode, selection.anchorOffset);
+    return focus === undefined ? undefined : { anchor: anchor ?? focus, focus };
+  }
+
+  /** Select from one offset in the text to another, or put the caret at one. */
+  put(offset: number, anchor = offset) {
+    const focus = this.placeOf(offset);
+    const from = anchor === offset ? focus : this.placeOf(anchor);
+    if (focus && from)
+      document.getSelection()?.setBaseAndExtent(from.node, from.offset, focus.node, focus.offset);
+  }
+
+  /** Where an offset in the text is in the DOM: in a row's text, or in a row that has none. */
+  private placeOf(offset: number): { node: Node; offset: number } | undefined {
     const { row, column } = rowOf(this.rows, Math.min(offset, this.text.length));
     const line = this.element.children[row];
-    if (!line) return;
+    if (!line) return undefined;
     // A row is one text, or several where some of its spaces are set apart.
     const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
     let left = column;
@@ -1137,8 +1216,9 @@ class FieldRows {
       if (left <= last.length) break;
       left -= last.length;
     }
-    if (last === undefined) document.getSelection()?.collapse(line, 0);
-    else document.getSelection()?.collapse(last, Math.min(left, last.length));
+    return last === undefined
+      ? { node: line, offset: 0 }
+      : { node: last, offset: Math.min(left, last.length) };
   }
 
   /** The offset in the text of a point in the DOM, or undefined when it is not in the rows. */
@@ -1159,7 +1239,7 @@ class FieldRows {
     return at ?? undefined;
   }
 
-  private draw(caret: number | undefined) {
+  private draw(selected: Selected | undefined) {
     const frame = this.frame;
     if (!frame) return;
     let rows: Row[];
@@ -1169,11 +1249,11 @@ class FieldRows {
     } catch (error) {
       // The breaker refuses only a font or parameters no real paragraph has; one row still edits.
       console.warn("The overlay could not break the field's lines", error);
-      rows = layoutRows(this.text, face, undefined);
+      rows = [{ from: 0, to: this.text.length, wordSpacingSp: 0 }];
     }
     this.rows = rows;
     this.element.replaceChildren(...rows.map((row, i) => this.line(row, i, frame)));
-    if (caret !== undefined) this.put(caret);
+    if (selected !== undefined) this.put(selected.focus, selected.anchor);
   }
 
   /** One row's element: its text, or a line break to hold the caret when it has none. */
@@ -1185,6 +1265,8 @@ class FieldRows {
     for (const space of row.apart ?? []) {
       const set = document.createElement("span");
       set.style.wordSpacing = `${space.wordSpacingSp * frame.pxPerSp}px`;
+      // Shaped by itself, so that no letter beside it is kerned with it.
+      set.style.unicodeBidi = "isolate";
       set.append(this.text.slice(space.from, space.to));
       if (space.from > at) line.append(this.text.slice(at, space.from));
       line.append(set);
@@ -1336,11 +1418,11 @@ function Rows({
     const frame = frameOf(page, id, placement, ready);
     if (!frame) return;
     if (placed.current) {
-      editing.place(frame, document.activeElement === element ? editing.caret() : undefined);
+      editing.place(frame, document.activeElement === element ? editing.selected() : undefined);
       return;
     }
     placed.current = true;
-    editing.place(frame, undefined);
+    editing.place(frame);
     element.focus({ preventScroll: true });
     editing.put(offset);
   }, [page, shown, id, placement, ready, offset]);

@@ -839,6 +839,10 @@ function overlayEnds(text: string, setting: Setting): { first: number; last: num
 const spacingAt = (row: Row, offset: number) =>
   row.apart?.find((space) => space.from === offset)?.wordSpacingSp ?? row.wordSpacingSp;
 
+/** The kern after a hyphen a row does not end at, which a finished line has (`packed`). */
+const packedIn = (node: Extract<BreakNode, { kind: "disc" }>, row: Row) =>
+  node.offset > row.from && node.offset < row.to ? (node.packed ?? 0) : 0;
+
 /** `overlayEnds` for rows of `nodes` whose spaces the browser sets at `space` before spacing. */
 function rowEnds(
   nodes: BreakNode[],
@@ -857,6 +861,7 @@ function rowEnds(
         last = { offset: node.offset, x };
         x += node.width;
       } else if (node.kind === "kern") x += first === undefined ? 0 : node.width;
+      else if (node.kind === "disc") x += packedIn(node, row);
       else if (node.kind === "glue" && first !== undefined)
         x += space(node.offset) + spacingAt(row, node.offset);
     }
@@ -1002,6 +1007,7 @@ function rowDrift(
         }
         x += node.width;
       } else if (node.kind === "kern") x += first === undefined ? 0 : node.width;
+      else if (node.kind === "disc") x += packedIn(node, row);
       else if (node.kind === "glue" && first !== undefined)
         x += face.spaceGlue().space + spacingAt(row, node.offset);
     }
@@ -1705,13 +1711,22 @@ x\end{document}`;
       }
     }, 60_000);
 
-    for (const font of [undefined, "roboto"] as const)
-      it(`sets every glyph of ordinary sentences where XeTeX did, justified, in ${font ?? "the template's own font"}`, async () => {
+    const ordinary =
+      "Rewrote the office’s flow for first drafts, cutting five days to two. Every team now files its work, notes and figures in one place. To verify it, we ran the traffic of a typical quarter twice, found four defects, and fixed them all before the official launch in Tokyo.";
+    // Source Sans kerns a hyphen with the letter after it, which XeTeX sets in a finished line only.
+    const hyphened =
+      "Led the full-time, long-term and end-to-end rewrite of a real-time, multi-tenant pipeline for two part-time teams, and a six-year, cross-team review of all of it.";
+    for (const [font, kind, text] of [
+      [undefined, "ordinary sentences", ordinary],
+      ["roboto", "ordinary sentences", ordinary],
+      ["lato", "ordinary sentences", ordinary],
+      [undefined, "hyphened words", hyphened],
+      ["lato", "hyphened words", hyphened],
+    ] as const)
+      it(`sets every glyph of ${kind} where XeTeX did, justified, in ${font ?? "the template's own font"}`, async () => {
         // The class justifies an entry's bullets, so a line's spaces share what its words leave:
         // measured without XeTeX's kerns, or with one width for all, each word drifts. The
         // apostrophe is a curled one, as in the test on the invented template.
-        const text =
-          "Rewrote the office’s flow for first drafts, cutting five days to two. Every team now files its work, notes and figures in one place. To verify it, we ran the traffic of a typical quarter twice, found four defects, and fixed them all before the official launch in Tokyo.";
         const set = { ...defaultControls(pkg), ...(font === undefined ? {} : { font }) };
         const own = generateFormat(pkg, set);
         const resume = structuredClone(sample);
@@ -1722,7 +1737,7 @@ x\end{document}`;
         const dumped = session.dump(pkg.engine, own.name, own.preamble, own.files);
         if (!dumped.ok) throw new Error(dumped.error);
         const body = generateBody(pkg, resume, set);
-        const job = `overlay-awesome-kerned-${font ?? "own"}`;
+        const job = `overlay-awesome-${kind.slice(0, 5)}-${font ?? "own"}`;
         const result = session.compile(pkg.engine, own.name, body.latex, { job, maxPasses: 3 });
         if (!result.output) throw new Error(result.error);
         const page = await drawPage(result.output, fonts, body.texts);
@@ -1731,9 +1746,26 @@ x\end{document}`;
         expect(rows).toEqual(lines);
         const glyphs = page.glyphs.filter((glyph) => glyph.field === "kerned-0.text");
         const drift = rowDrift(text, setting, glyphs);
-        expect(drift.glyphs).toBeGreaterThan(200);
+        expect(drift.glyphs).toBeGreaterThan(120);
         expect(drift.most).toBeLessThan(0.02);
       }, 60_000);
+
+    it("sets apart each space the browser would kern with a letter beside it, in Lato", async () => {
+      // Lato's file kerns r, v, w and y with a space, which the browser applies; TeX's spaces are
+      // glue. Set apart, such a space is shaped by itself (decision 0111).
+      const lato = await fonts.loadNative("Lato-Light.ttf");
+      if (!lato) throw new Error("the tree has no Lato");
+      const face = faceFor({ font: lato, size: 10 });
+      const params = { ...breakParams(BULLET_PARAGRAPH) };
+      const text = "Their manager saw on in";
+      for (const each of [params, undefined]) {
+        const [row] = layoutRows(text, face, each);
+        expect(row?.wordSpacingSp).toBe(0);
+        expect(row?.apart).toEqual(
+          [5, 13, 17].map((from) => ({ from, to: from + 1, wordSpacingSp: 0 })),
+        );
+      }
+    }, 60_000);
   });
 
   it("breaks a field TeX sets in capitals where TeX did, measured in capitals", async () => {

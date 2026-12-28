@@ -51,6 +51,12 @@ export type Node =
       /** True when inserted by hyphenation: only the second pass may break here. */
       hyphenation: boolean;
       offset: number;
+      /**
+       * The kern after the hyphen on a line not broken here, in scaled points, where only the
+       * finished line has it (`Face.kernsPastHyphens`): the breaks are chosen without it, and the
+       * line's spaces are set with it.
+       */
+      packed?: number;
     }
   /**
    * A `\special`, which sets nothing, as hyperref's at each end of a link: TeX may break at glue
@@ -495,6 +501,16 @@ export interface Face {
    */
   shape?: (codes: number[]) => Shaped | undefined;
   /**
+   * Whether a kern after a hyphen is set only once a line is made, as in a native font: XeTeX
+   * shapes what a hyphen parts by itself while it looks for breaks, and joins it again in a line.
+   */
+  kernsPastHyphens?: boolean;
+  /**
+   * Whether a browser kerns a space of the font's with the code before or after it, which TeX,
+   * whose spaces are glue, never does: true for some letters of a native font, as Lato's.
+   */
+  kernsSpace?: (before: number | undefined, after: number | undefined) => boolean;
+  /**
    * The width, in scaled points, of a character this font has no code for but another font of
    * the field sets, as LaTeX sets `€`, `×` or `°` from TS1 in a T1 paragraph; undefined when none
    * does. Such a character is a box of its own, which takes part in no ligature or kern, since
@@ -790,8 +806,16 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
             const c = chars[s];
             if (c?.kind === "char") spaceFactor = nextSpaceFactor(spaceFactor, sfCode(c.ch));
           }
+          const kern = k < lig.codes.length - 1 ? (lig.kernAfter[k] ?? 0) : 0;
+          const packed = code === face.hyphenChar && face.kernsPastHyphens === true ? kern : 0;
           if (code === face.hyphenChar)
-            nodes.push({ kind: "disc", preWidth: 0, hyphenation: false, offset: at(last) });
+            nodes.push({
+              kind: "disc",
+              preWidth: 0,
+              hyphenation: false,
+              offset: at(last),
+              ...(packed === 0 ? {} : { packed }),
+            });
           if (hyphens.has(place[last - from] ?? -1) && k < lig.codes.length - 1)
             nodes.push({
               kind: "disc",
@@ -799,8 +823,7 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
               hyphenation: true,
               offset: at(last),
             });
-          const kern = lig.kernAfter[k] ?? 0;
-          if (kern !== 0 && k < lig.codes.length - 1) nodes.push({ kind: "kern", width: kern });
+          if (kern !== 0 && packed === 0) nodes.push({ kind: "kern", width: kern });
         });
         codes = [];
         sources = [];

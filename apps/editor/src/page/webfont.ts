@@ -21,7 +21,7 @@ import { Font, Glyph, Path } from "opentype.js";
 import { type FontOutlines, type GlyphOutline, glyphOf, textToCode } from "../tex/glyphs";
 import type { Tfm } from "../tex/tfm";
 import type { NativePageFont, PageFont } from "./fonts";
-import { gposOf, pairsOfTfm, withTable } from "./layouttables";
+import { gposOf, type KernPair, pairsOfTfm, withTable } from "./layouttables";
 
 /** The texts of ¿ and ¡, which T1 and OT1 join from a mark and a backquote, some fonts' as those. */
 const INVERTED = /^(?:[¿¡]|[?!]`)$/;
@@ -147,6 +147,9 @@ function glyphFrom(name: string, outline: GlyphOutline, unicodes: number[]): Gly
  * stretches or shrinks a line.
  *
  * With the font's TFM, the kerns and ligatures of its program are the font's too (decision 0111).
+ * A ligature is a glyph of its own, a copy of its code's for each character it may start with, since
+ * TeX sets it as far from the letter before it as that character: `T--` with T's kern before a
+ * hyphen, where a dash typed as one has T's kern before a dash.
  */
 export function buildWebFont(
   name: string,
@@ -164,6 +167,8 @@ export function buildWebFont(
   const notdef = Object.hasOwn(outlines.glyphs, ".notdef") ? outlines.glyphs[".notdef"] : undefined;
   const glyphs = [glyphFrom(".notdef", notdef ?? { w: 0, d: "", b: null }, [])];
   const typed = new Set<number>();
+  /** The glyphs of the ligatures (`TfmLigature`), by their code, with their first character. */
+  const joined = new Map<number, { first: number; index: number }[]>();
   /** Each code's glyph, by its index in the font. */
   const indexOf = new Map<number, number>();
   for (let code = 0; code < outlines.encoding.length; code++) {
@@ -175,6 +180,22 @@ export function buildWebFont(
     indexOf.set(code, glyphs.length);
     glyphs.push(glyphFrom(`code${code}`, outline, chars));
   }
+  const { kerns, ligatures } =
+    tfm === undefined ? { kerns: [], ligatures: [] } : pairsOfTfm(tfm, [...indexOf.keys()]);
+  const substitutions = ligatures.flatMap(({ from, code }) => {
+    // The generator keeps TeX from making ¿ and ¡ of two marks a person typed (`escape.ts`).
+    const [first] = from;
+    const outline = glyphOf(outlines, code);
+    if (INVERTED.test(texts(code) ?? "") || first === undefined || outline === undefined) return [];
+    const copies = joined.get(code) ?? [];
+    let copy = copies.find((each) => each.first === first);
+    if (copy === undefined) {
+      copy = { first, index: glyphs.length };
+      glyphs.push(glyphFrom(`code${code}.${first}`, outline, []));
+      joined.set(code, [...copies, copy]);
+    }
+    return [{ from, by: copy.index }];
+  });
   const blanks = [0x20, 0xa0].filter((char) => !typed.has(char));
   if (blanks.length > 0) glyphs.push(glyphFrom("space", { w: space, d: "", b: null }, blanks));
   const family = webFontFamily(name);
@@ -189,15 +210,21 @@ export function buildWebFont(
     glyphs,
     tables: { os2: { usWinAscent: ASCENDER, usWinDescent: -DESCENDER } },
   });
-  if (tfm === undefined) return font.toArrayBuffer();
   const index = (code: number) => indexOf.get(code) as number;
-  const { kerns, ligatures } = pairsOfTfm(tfm, [...indexOf.keys()]);
   // The longest first, since a browser takes the first that fits, and `ff` fits in every `ffi`.
-  // The generator keeps TeX from making ¿ and ¡ of two marks a person typed (`escape.ts`).
-  for (const { from, code } of [...ligatures].sort((a, b) => b.from.length - a.from.length))
-    if (!INVERTED.test(texts(code) ?? ""))
-      font.substitution.add("liga", { sub: from.map(index), by: index(code) });
-  const gpos = gposOf(kerns.map(({ left, right, units }) => [index(left), index(right), units]));
+  for (const { from, by } of substitutions.sort((a, b) => b.from.length - a.from.length))
+    font.substitution.add("liga", { sub: from.map(index), by });
+  const starting = new Map<number, number[]>();
+  for (const copies of joined.values())
+    for (const { first, index } of copies)
+      starting.set(first, [...(starting.get(first) ?? []), index]);
+  const gpos = gposOf(
+    kerns.flatMap(({ left, right, units }) => {
+      const lefts = [index(left), ...(joined.get(left) ?? []).map((copy) => copy.index)];
+      const rights = [index(right), ...(starting.get(right) ?? [])];
+      return lefts.flatMap((a) => rights.map((b): KernPair => [a, b, units]));
+    }),
+  );
   const built = font.toArrayBuffer();
   return gpos === undefined ? built : withTable(built, "GPOS", gpos);
 }
