@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bound, fastest } from "../test/timing";
 import type { Command } from "./document";
-import { RichOverlay } from "./RichOverlay";
+import { BREAKS, type RichFrame, RichOverlay, type RichRow } from "./RichOverlay";
 import { docToRuns } from "./rich";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -245,5 +245,106 @@ describe("Enter in the rich editor", () => {
     expect(ends).toBe(1);
     expect(docToRuns(editor.state.doc)).toEqual([{ text: "Led the team" }]);
     expect(commands).toEqual([]);
+  });
+});
+
+describe("the rich editor's caret when its lines are drawn anew", () => {
+  const PT = 65536;
+  const frame: RichFrame = {
+    left: 0,
+    top: 0,
+    fontPx: 10,
+    lineHeightPx: 12,
+    pxPerSp: 1 / PT,
+    indents: [0],
+    widths: [100],
+    key: "",
+  };
+  let host: HTMLElement;
+  let root: Root;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  /** The editor on `text`, its rows as `rowsFor` breaks them, in focus with its caret at the end. */
+  function open(text: string, rowsFor: (text: string) => RichRow[]): Editor {
+    act(() =>
+      root.render(
+        <RichOverlay
+          field="fennel-2.text"
+          offset={text.length}
+          runs={[{ text }]}
+          family="serif"
+          looks={new Map()}
+          measure={() => frame}
+          rowsFor={(runs) => rowsFor(runs.map((run) => run.text).join(""))}
+          onCommand={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    );
+    const dom = host.querySelector(".ProseMirror") as (HTMLElement & { editor?: Editor }) | null;
+    if (!dom?.editor) throw new Error("the rich editor did not mount");
+    dom.focus();
+    return dom.editor;
+  }
+
+  /** Where the browser's selection ends: the text it is in, or an element's name, and how far. */
+  const focus = () => {
+    const { focusNode, focusOffset } = document.getSelection() as Selection;
+    return [focusNode instanceof Text ? focusNode.data : focusNode?.nodeName, focusOffset];
+  };
+
+  /** Type into the text the caret is in, as a browser does before ProseMirror reads it. */
+  async function type(editor: Editor, letter: string) {
+    const { focusNode, focusOffset } = document.getSelection() as Selection;
+    if (!(focusNode instanceof Text)) throw new Error("the caret is in no text");
+    focusNode.insertData(focusOffset, letter);
+    document.getSelection()?.collapse(focusNode, focusOffset + 1);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    return editor.state.doc.textContent;
+  }
+
+  it("keeps it in the text it was in when the line it is on gets a word spacing", async () => {
+    // Chrome types at the start of a text whose node was moved from under the caret: this "now. f"
+    // became "inow. f" with the next letter.
+    const rows = (text: string): RichRow[] => [
+      { from: 0, to: 10, wordSpacingSp: 0 },
+      { from: 10, to: text.length, wordSpacingSp: text.endsWith("now. ") ? 0 : PT },
+    ];
+    const editor = open("It is done now. ", rows);
+    act(() => {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    });
+    expect(await type(editor, "f")).toBe("It is done now. f");
+    expect(host.querySelectorAll("[style*='word-spacing']")).toHaveLength(1);
+    expect(focus()).toEqual([" now. f", 7]);
+    expect(await type(editor, "i")).toBe("It is done now. fi");
+  });
+
+  it("keeps both ends of a selection in the text when a new page draws the lines anew", () => {
+    let spacing = 0;
+    const editor = open("It is done now.", (text) => [
+      { from: 0, to: text.length, wordSpacingSp: spacing },
+    ]);
+    act(() => {
+      editor.commands.setTextSelection({ from: 7, to: 11 });
+    });
+    spacing = PT;
+    act(() => {
+      editor.view.dispatch(editor.state.tr.setMeta(BREAKS, true));
+    });
+    const selection = document.getSelection() as Selection;
+    expect(selection.anchorNode).toBeInstanceOf(Text);
+    expect(selection.toString()).toBe("done");
+    expect(focus()).toEqual(["It is done now.", 10]);
   });
 });

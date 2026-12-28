@@ -33,6 +33,7 @@
 import { type Font, parse } from "opentype.js";
 import { INVISIBLE } from "../tex/fields";
 import type { NativeOutlines } from "../tex/svg";
+import { kernsOfFile } from "./layouttables";
 
 /** The largest font file the page reads, in bytes. */
 export const MAX_FONT_BYTES = 32 * 1024 * 1024;
@@ -80,6 +81,13 @@ export interface NativeFontFile extends NativeOutlines {
    * order of the font's lookups, as XeTeX's shaping applies them: the glyph itself when none does.
    */
   substitute: (glyph: number, features: readonly string[]) => number;
+  /** The kern XeTeX's shaping sets between two glyphs, in font units; 0 for none (decision 0111). */
+  kernOf: (left: number, right: number) => number;
+  /**
+   * A run of glyphs with the ligatures XeTeX's shaping joins in it, those of `liga` and `ccmp`, and
+   * for each glyph left the index of the first it came from (decision 0111).
+   */
+  join: (glyphs: readonly number[]) => { glyphs: number[]; source: number[] };
   /**
    * Whether XeTeX can set a character in the font rather than its `.notdef`, as HarfBuzz's
    * normalisation sets it: the character map gives it a glyph, or it decomposes to a character the
@@ -641,6 +649,41 @@ export function parseNativeFont(bytes: Uint8Array): NativeFontFile {
       if (features.some((feature) => shaped.has(feature))) out = made.get(out) ?? out;
     return out;
   };
+  let kerns: ((left: number, right: number) => number) | undefined;
+  const kernOf = (left: number, right: number) => {
+    kerns ??= kernsOfFile(bytes);
+    return kerns(left, right);
+  };
+  // The ligatures by their first glyph, in the order of the font's lookups, where the longest of
+  // those that start alike comes first, as `ffi` before `ff`.
+  let ligatures: Map<number, { glyph: number; components: number[] }[]> | undefined;
+  const join = (run: readonly number[]) => {
+    if (ligatures === undefined) {
+      ligatures = new Map();
+      for (const ligature of ligaturesOf(font, count)) {
+        const [first = -1] = ligature.components;
+        const alike = ligatures.get(first);
+        if (alike === undefined) ligatures.set(first, [ligature]);
+        else alike.push(ligature);
+      }
+    }
+    const glyphs = [...run];
+    const source = run.map((_, i) => i);
+    // A ligature may be made of others, a level at a time, as ffi of ff and i.
+    for (let level = 0, changed = true; changed && level < LIGATURE_DEPTH; level++) {
+      changed = false;
+      for (let i = 0; i < glyphs.length; i++) {
+        const made = ligatures
+          .get(glyphs[i] as number)
+          ?.find(({ components }) => components.every((each, k) => glyphs[i + k] === each));
+        if (made === undefined) continue;
+        glyphs.splice(i, made.components.length, made.glyph);
+        source.splice(i + 1, made.components.length - 1);
+        changed = true;
+      }
+    }
+    return { glyphs, source };
+  };
   const privateUse = (point: number) => (point >= 0xe000 && point <= 0xf8ff) || point >= 0xf0000;
   const setsText = Object.keys(map).some(
     (code) => Number(code) >= 0x80 && !privateUse(Number(code)),
@@ -670,6 +713,8 @@ export function parseNativeFont(bytes: Uint8Array): NativeFontFile {
     glyphFor,
     madeBy,
     substitute,
+    kernOf,
+    join,
     covers,
     setsText,
     spaceAdvance: (space === undefined ? undefined : advanceOf(space)) ?? 0,

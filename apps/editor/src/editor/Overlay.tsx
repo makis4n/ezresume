@@ -75,8 +75,43 @@ export interface Row {
   /** Where the row's text starts, and where the next row's starts, as UTF-16 offsets. */
   from: number;
   to: number;
-  /** What TeX sets each space on the line wider (or, below zero, narrower) by, in scaled points. */
+  /**
+   * What TeX sets most of the line's spaces wider (or, below zero, narrower) by than the browser
+   * does, in scaled points.
+   */
   wordSpacingSp: number;
+  /**
+   * The spaces TeX sets apart from those, in the text's order: wider after a sentence, and after a
+   * comma on a line it stretches (tex.web §1041–1044); left out where there are none.
+   */
+  apart?: SpaceApart[];
+}
+
+/** A space set apart from the rest of its row, by the offsets of its text. */
+export interface SpaceApart {
+  from: number;
+  to: number;
+  wordSpacingSp: number;
+}
+
+/** How far apart two of a line's spaces are and still set alike, in scaled points: 0.01 pt. */
+const ALIKE = PT / 100;
+
+/**
+ * What a line's spaces are set wider by: what most of them are, on average, and each of the rest
+ * by itself, so that each word starts where TeX starts it (decision 0111).
+ */
+function spacings(spaces: readonly SpaceApart[]): Pick<Row, "wordSpacingSp" | "apart"> {
+  const groups = new Map<number, SpaceApart[]>();
+  for (const space of spaces) {
+    const key = [...groups.keys()].find((each) => Math.abs(each - space.wordSpacingSp) <= ALIKE);
+    if (key === undefined) groups.set(space.wordSpacingSp, [space]);
+    else groups.get(key)?.push(space);
+  }
+  const most = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a));
+  const wordSpacingSp = most.reduce((sum, each) => sum + each.wordSpacingSp, 0) / most.length;
+  const apart = spaces.filter((space) => !most.includes(space));
+  return apart.length === 0 ? { wordSpacingSp } : { wordSpacingSp, apart };
 }
 
 /**
@@ -117,10 +152,10 @@ type Space = Extract<BreakNode, { kind: "glue" }>;
  * The rows a paragraph's nodes are set in, for a text of `length` characters: TeX's lines for
  * `params`. The rows tile the text (`lineRanges`), so joining them gives it back.
  *
- * Each row's word spacing makes its spaces as wide as TeX sets them on the line, on average: the
- * browser sets every space at its font's interword space, `browserSpace`, where TeX sets a wider
- * one after a sentence, or `\spaceskip` when a template sets it, and shares the line's shortfall
- * between its spaces and its skips (`spaceWidths`).
+ * Each row's word spacing makes its spaces as wide as TeX sets them on the line, each of them
+ * (`spacings`): the browser sets every space at its font's interword space, `browserSpace`, where
+ * TeX sets a wider one after a sentence, or `\spaceskip` when a template sets it, and shares the
+ * line's shortfall between its spaces and its skips (`spaceWidths`).
  */
 function rowsOf(
   nodes: BreakNode[],
@@ -140,9 +175,11 @@ function rowsOf(
     const skips =
       i === lines.length - 1 ? [leftSkip, rightSkip, parFillSkip] : [leftSkip, rightSkip];
     const natural = skips.reduce((sum, skip) => sum + skip.width, line.natural);
-    const set = spaceWidths(spaces, skips, line.width - natural).reduce((sum, w) => sum + w, 0);
-    const browser = spaces.reduce((sum, space) => sum + browserSpace(space), 0);
-    return { from: range.from, to: range.to, wordSpacingSp: (set - browser) / spaces.length };
+    const set = spaceWidths(spaces, skips, line.width - natural).map((width, k) => {
+      const space = spaces[k] as Space;
+      return { from: space.offset, to: space.end, wordSpacingSp: width - browserSpace(space) };
+    });
+    return { from: range.from, to: range.to, ...spacings(set) };
   });
   return rows.length > 0 ? rows : [{ from: 0, to: length, wordSpacingSp: 0 }];
 }
@@ -263,6 +300,13 @@ export function richRows(
   return rowsOf(nodes, length, params, (space) => faceAt(space.offset).spaceGlue().space);
 }
 
+/** The fonts a character `font` lacks is looked for in, in their order (`richFaces`). */
+function othersOf(font: SizedFont, layout: FieldLayout): FieldFont[] {
+  const companion = companionName(font.font.name);
+  const own = (other: SizedFont) => other.font.name === companion;
+  return [...layout.fonts.filter(own), ...layout.fonts.filter((other) => !own(other))];
+}
+
 /**
  * The faces of a rich field's variants, from the fonts they are set in (`variantFontsOf`,
  * `namedVariants`), and its letter face. A character a variant's font lacks is measured in the
@@ -272,11 +316,7 @@ export function richRows(
  * bullet, 1.9 pt long a line with each regular euro measured in bold TS1).
  */
 export function richFaces(fonts: ReadonlyMap<Variant, SizedFont>, layout: FieldLayout): RichFaces {
-  const faceOf = (font: SizedFont) => {
-    const companion = companionName(font.font.name);
-    const own = (other: SizedFont) => other.font.name === companion;
-    return faceFor(font, [...layout.fonts.filter(own), ...layout.fonts.filter((o) => !own(o))]);
-  };
+  const faceOf = (font: SizedFont) => faceFor(font, othersOf(font, layout));
   const variants = new Map([...fonts].map(([variant, font]) => [variant, faceOf(font)]));
   return { variants, letter: faceOf(layout) };
 }
@@ -398,9 +438,10 @@ function texFace(font: PageFont, size: number): Face {
  * the file's character map, the glyph its web font, the file itself, draws, measured by its
  * advance at the size, as XeTeX measures a glyph; the space the space glyph's advance, which XeTeX
  * makes `\fontdimen2`, with half of it to stretch and a third to shrink, and a third more after a
- * sentence, as XeTeX gives every native font its `\fontdimen3`, `4` and `7`; and neither
- * ligatures nor kerns, which XeTeX's shaping applies within a word and the overlay leaves to the
- * page. Its slant is its file's (`NativeFontFile.slant`), and a glyph's italic correction what
+ * sentence, as XeTeX gives every native font its `\fontdimen3`, `4` and `7`; and the ligatures and
+ * kerns XeTeX's shaping sets within a word (`NativeFontFile.join`, `kernOf`), which the browser sets
+ * too from the same file (decision 0111). XeTeX ends a word it shapes after a hyphen, where it may
+ * break the line, so no kern comes after one. Its slant is its file's (`NativeFontFile.slant`), and a glyph's italic correction what
  * its outline reaches past its advance, as XeTeX measures both. A font whose file could not be
  * read measures every character as nothing.
  *
@@ -429,6 +470,7 @@ function nativeFace(
     return glyph === undefined || features.length === 0 ? glyph : file?.substitute(glyph, features);
   };
   const scale = file === undefined ? 0 : (size * extend) / file.unitsPerEm;
+  const hyphen = codeFor("-") ?? -1;
   const space = Math.round((file?.spaceAdvance ?? 0) * scale) + letterSpace;
   const glue = {
     space: space - letterSpace,
@@ -445,7 +487,18 @@ function nativeFace(
     },
     slant: (file?.slant ?? 0) * extend + slanted,
     spaceGlue: () => glue,
-    hyphenChar: codeFor("-") ?? -1,
+    hyphenChar: hyphen,
+    shape: (glyphs) => {
+      if (file === undefined) return undefined;
+      const { glyphs: codes, source } = file.join(glyphs);
+      const kernAfter = codes.map((glyph, k) => {
+        const next = codes[k + 1];
+        return next === undefined || glyph === hyphen
+          ? 0
+          : Math.round(file.kernOf(glyph, next) * scale);
+      });
+      return { codes, source, kernAfter };
+    },
   };
 }
 
@@ -462,8 +515,7 @@ function faceOf({ font, size, extend, slant, letterSpace, features }: SizedFont)
  * kind). A character the letter font has no code for is measured in the first of `others`, the
  * field's other fonts, that has one, at the size the page uses it, as LaTeX takes `€`, `×` or `•`
  * from a companion font such as TS1, with that font's italic correction for a `\/` after it; the
- * browser draws such a character in its serif, a little off within the row but on the row TeX
- * puts it on. A font with no outlines has no codes, and what only it sets measures as nothing.
+ * browser draws such a character in that font too (`withOthers`). A font with no outlines has no codes, and what only it sets measures as nothing.
  */
 export function faceFor(primary: SizedFont, others: readonly SizedFont[] = []): Face {
   const fallbacks = others
@@ -490,6 +542,9 @@ export function faceFor(primary: SizedFont, others: readonly SizedFont[] = []): 
   };
 }
 
+/** How far past its width TeX lets a line go unreported, LaTeX's `\hfuzz`, in points. */
+const OVERFULL = 0.1;
+
 /**
  * Where a field's first line starts on the page, in TeX points: its paragraph's left edge and the
  * line's indent, so that anything set before the field on that line lies between it and the
@@ -500,11 +555,12 @@ export function faceFor(primary: SizedFont, others: readonly SizedFont[] = []): 
  * first starts at the edge and its own indent, with nothing before the field's text, unless the
  * left skip stretches or shrinks, as in a centred paragraph, where no line starts at a fixed place.
  *
- * Otherwise the start is guessed from the baseline: the leftmost glyph or rule on it within the
- * first line's width before the field's first glyph, and never more than `\hsize` before it. That
- * remains approximate for a field shown on one line: a list's label hung in the margin, as
- * `itemize`'s bullet is on the baseline, is taken for the line's start, so the line is taken to be
- * shorter by the label's distance; an indent box, which draws nothing, is missed, so the line is
+ * Otherwise the start is guessed from the baseline: the leftmost glyph or rule on it from which the
+ * line, as wide as its paragraph has it and never more than `\hsize`, still reaches the end of what
+ * the page set of the field on it. That remains approximate for a field shown on one line: a list's
+ * label hung in the margin, as `itemize`'s bullet is on the baseline, is taken for the line's start
+ * unless the field fills the line too far for it to be, so the line is taken to be shorter by the
+ * label's distance; an indent box, which draws nothing, is missed, so the line is
  * taken to be longer by `\parindent`; and a column to the left whose text shares the baseline
  * within reach is taken for the line's. Each matters only once the field grows past its line, and
  * the page that shows its second line then says where the edge is.
@@ -520,7 +576,7 @@ export function lineStartOf(
   if (layout.secondLine !== undefined && fixed)
     return layout.secondLine + (first.indent - second.indent) / PT;
   const reach = Math.min(first.width, hsize) / PT;
-  const leftmost = layout.baseline.find((x) => x >= layout.x - reach);
+  const leftmost = layout.baseline.find((x) => x >= layout.end - reach - OVERFULL);
   return Math.min(layout.x, leftmost ?? layout.x);
 }
 
@@ -805,7 +861,7 @@ const refused = new Set<string>();
 function webFamily(font: LayoutFont): Promise<string> {
   const build = () => (font.kind === "native" ? nativeWebFontOf(font) : webFontOf(font));
   return registerWebFont(font.name, build).then(
-    () => `${cssString(webFontFamily(font.name))}, serif`,
+    () => `${cssName(font.name)}, serif`,
     (error: unknown) => {
       if (!refused.has(font.name)) {
         refused.add(font.name);
@@ -814,6 +870,27 @@ function webFamily(font: LayoutFont): Promise<string> {
       return "serif";
     },
   );
+}
+
+/** The generic family every stack of a web font's ends in (`webFamily`). */
+const SERIF = /(?:, )?serif$/;
+
+/**
+ * A CSS font family with the web fonts of `others` before the browser's serif, in their order, so
+ * that a character the first font lacks is drawn in the font the breaker measures it in
+ * (`faceFor`) and the page sets it in, as LaTeX takes `€` and `°` from TS1. A name whose web font
+ * is not registered yet, or never is, the browser passes over.
+ */
+export function withOthers(family: string, others: readonly SizedFont[]): string {
+  const names = [family.replace(SERIF, ""), ...others.map(({ font }) => cssName(font.name))];
+  return [...new Set(names.filter((name) => name !== "")), "serif"].join(", ");
+}
+
+/** Register the web fonts of a field's fonts, which `withOthers` names. */
+function useOthers(fonts: readonly SizedFont[]) {
+  useEffect(() => {
+    for (const { font } of fonts) webFamily(font);
+  }, [fonts]);
 }
 
 /**
@@ -856,6 +933,9 @@ function useWebFonts(fonts: readonly LayoutFont[]): ReadonlyMap<string, string> 
   }, [fonts]);
   return families;
 }
+
+/** The name of a page font's web font, as CSS has it. */
+const cssName = (name: string) => cssString(webFontFamily(name));
 
 /** A CSS string holding `text`. */
 const cssString = (text: string) => `"${text.replace(/["\\]/g, "\\$&")}"`;
@@ -1047,11 +1127,18 @@ class FieldRows {
   put(offset: number) {
     const { row, column } = rowOf(this.rows, Math.min(offset, this.text.length));
     const line = this.element.children[row];
-    const node = line?.firstChild;
     if (!line) return;
-    if (node instanceof Text)
-      document.getSelection()?.collapse(node, Math.min(column, node.length));
-    else document.getSelection()?.collapse(line, 0);
+    // A row is one text, or several where some of its spaces are set apart.
+    const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let left = column;
+    let last: Text | undefined;
+    while (texts.nextNode()) {
+      last = texts.currentNode as Text;
+      if (left <= last.length) break;
+      left -= last.length;
+    }
+    if (last === undefined) document.getSelection()?.collapse(line, 0);
+    else document.getSelection()?.collapse(last, Math.min(left, last.length));
   }
 
   /** The offset in the text of a point in the DOM, or undefined when it is not in the rows. */
@@ -1093,7 +1180,17 @@ class FieldRows {
   private line(row: Row, index: number, frame: Frame): HTMLDivElement {
     const line = document.createElement("div");
     const text = this.text.slice(row.from, row.to);
-    line.append(text === "" ? document.createElement("br") : text);
+    if (text === "") line.append(document.createElement("br"));
+    let at = row.from;
+    for (const space of row.apart ?? []) {
+      const set = document.createElement("span");
+      set.style.wordSpacing = `${space.wordSpacingSp * frame.pxPerSp}px`;
+      set.append(this.text.slice(space.from, space.to));
+      if (space.from > at) line.append(this.text.slice(at, space.from));
+      line.append(set);
+      at = space.to;
+    }
+    if (at < row.to) line.append(this.text.slice(at, row.to));
     const indent = frame.indents[Math.min(index, frame.indents.length - 1)];
     const width = frame.widths[Math.min(index, frame.widths.length - 1)];
     Object.assign(line.style, {
@@ -1119,8 +1216,9 @@ const OVERLAY_STYLE = {
   whiteSpace: "pre",
   fontWeight: "normal",
   fontStyle: "normal",
-  fontKerning: "none",
-  fontVariantLigatures: "none",
+  // As TeX sets them, from the font's own tables (decision 0111).
+  fontKerning: "normal",
+  fontVariantLigatures: "common-ligatures",
   fontSynthesis: "none",
   letterSpacing: "0",
   textTransform: "none",
@@ -1131,7 +1229,14 @@ const OVERLAY_STYLE = {
 type OpenProps = OverlayProps & { placement: Placement };
 
 function TextOverlay(props: OpenProps & { text: string }) {
-  const ready = useWebFont(props.placement.layout.font);
+  const { layout } = props.placement;
+  useOthers(layout.fonts);
+  const own = useWebFont(layout.font);
+  const family = own && withOthers(own.family, othersOf(layout, layout));
+  const ready = useMemo(
+    () => (own === undefined || family === undefined ? undefined : { font: own.font, family }),
+    [own, family],
+  );
   if (!ready) return null;
   return <Rows {...props} ready={ready} />;
 }
@@ -1309,7 +1414,9 @@ function RichField(props: OpenProps) {
   const [kept, setKept] = useState<string>();
   const ready = families.get(layout.font.name);
   if (ready !== undefined && ready !== kept) setKept(ready);
-  const family = ready ?? kept;
+  const letters = ready ?? kept;
+  const family = letters && withOthers(letters, othersOf(layout, layout));
+  useOthers(layout.fonts);
   const setting = useMemo(() => settingFor(id, layout, pageWidth), [id, layout, pageWidth]);
   const faces = useMemo(() => richFaces(all, layout), [all, layout]);
   const rowsFor = useCallback(
@@ -1322,7 +1429,7 @@ function RichField(props: OpenProps) {
       const own = families.get(font.font.name);
       if (own !== undefined || variants.has(variant))
         looks.set(variant, {
-          family: own ?? family ?? "serif",
+          family: own === undefined ? (family ?? "serif") : withOthers(own, othersOf(font, layout)),
           scale: font.size / layout.size,
           features: featureSettings(font.features),
         });

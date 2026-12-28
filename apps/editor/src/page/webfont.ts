@@ -8,19 +8,23 @@
  * stretched and virtual fonts included (decision 0009), and nothing is built ahead of time, which
  * retires the spike's Python script. It is registered with the document as `rt-<font name>`.
  *
- * The font has no `liga`, `kern` or other layout features. The breaker lays the overlay's lines
- * out with TeX's ligature and kern program, but the rows are plain text the browser shapes, and
- * giving the browser those programs as GSUB and GPOS tables is decision 0004's later step.
+ * The breaker lays the overlay's lines out with TeX's ligature and kern program, and the rows are
+ * plain text the browser shapes, so the font carries that program as the browser reads one: its
+ * ligatures as the `liga` feature and its kerns as `kern` (`layouttables.ts`, decision 0111).
  *
  * A field XeTeX set in a native font is shown in the font's own file (decision 0014), registered
- * as it is under `rt-<file name>`, with nothing built: the page draws from the same file. The
- * overlay turns off the browser's kerning and ligatures, so the file's shapes set a row as the
- * breaker measured it.
+ * as it is under `rt-<file name>`, with nothing built: the page draws from the same file, and the
+ * browser shapes a row with the file's own kerns and ligatures, as XeTeX does.
  */
 
 import { Font, Glyph, Path } from "opentype.js";
 import { type FontOutlines, type GlyphOutline, glyphOf, textToCode } from "../tex/glyphs";
+import type { Tfm } from "../tex/tfm";
 import type { NativePageFont, PageFont } from "./fonts";
+import { gposOf, pairsOfTfm, withTable } from "./layouttables";
+
+/** The texts of ¿ and ¡, which T1 and OT1 join from a mark and a backquote, some fonts' as those. */
+const INVERTED = /^(?:[¿¡]|[?!]`)$/;
 
 /** The em the outlines are in, as Type 1 fonts and `FontOutlines` have it. */
 const UNITS_PER_EM = 1000;
@@ -63,15 +67,18 @@ export function webFontMetrics(font: PageFont | NativePageFont): {
  * not the one it keeps at 127; and a ligature glyph TeX reaches from `--`, `---` or a pair of
  * quotes also gets the one character a text may spell it with, such as `–`. The web font's
  * character map and the overlay's breaker both take their characters from this, so they give
- * each the same glyph.
+ * each the same glyph. `Đ` is typed as the glyph of `Ð` where the font has no other, since LaTeX
+ * sets both with the one T1's fonts have at 208.
  */
 export function typedCodes(
   outlines: FontOutlines,
   texts: (code: number) => string | undefined,
 ): Map<string, number> {
-  return textToCode(outlines.encoding, (code) =>
+  const codes = textToCode(outlines.encoding, (code) =>
     glyphOf(outlines, code) === undefined ? undefined : texts(code),
   );
+  const eth = codes.get("Ð");
+  return eth === undefined || codes.has("Đ") ? codes : new Map(codes).set("Đ", eth);
 }
 
 /** How many numbers each command takes, of those `type1.ts` and `outlines.ts` write. */
@@ -138,12 +145,15 @@ function glyphFrom(name: string, outline: GlyphOutline, unicodes: number[]): Gly
  * space, and a no-break space, that no code is typed as get a blank glyph `space` wide: the font's
  * interword space from its TFM, in thousandths of an em, which TeX sets between words before it
  * stretches or shrinks a line.
+ *
+ * With the font's TFM, the kerns and ligatures of its program are the font's too (decision 0111).
  */
 export function buildWebFont(
   name: string,
   outlines: FontOutlines,
   texts: (code: number) => string | undefined,
   space: number,
+  tfm?: Tfm,
 ): ArrayBuffer {
   const unicodes = new Map<number, number[]>();
   for (const [char, code] of typedCodes(outlines, texts)) {
@@ -154,12 +164,15 @@ export function buildWebFont(
   const notdef = Object.hasOwn(outlines.glyphs, ".notdef") ? outlines.glyphs[".notdef"] : undefined;
   const glyphs = [glyphFrom(".notdef", notdef ?? { w: 0, d: "", b: null }, [])];
   const typed = new Set<number>();
+  /** Each code's glyph, by its index in the font. */
+  const indexOf = new Map<number, number>();
   for (let code = 0; code < outlines.encoding.length; code++) {
     const outline = glyphOf(outlines, code);
     // An encoding names the codes it leaves empty `.notdef`, which a Type 1 font has a glyph for.
     if (outline === undefined || outlines.encoding[code] === ".notdef") continue;
     const chars = unicodes.get(code) ?? [];
     for (const char of chars) typed.add(char);
+    indexOf.set(code, glyphs.length);
     glyphs.push(glyphFrom(`code${code}`, outline, chars));
   }
   const blanks = [0x20, 0xa0].filter((char) => !typed.has(char));
@@ -176,7 +189,17 @@ export function buildWebFont(
     glyphs,
     tables: { os2: { usWinAscent: ASCENDER, usWinDescent: -DESCENDER } },
   });
-  return font.toArrayBuffer();
+  if (tfm === undefined) return font.toArrayBuffer();
+  const index = (code: number) => indexOf.get(code) as number;
+  const { kerns, ligatures } = pairsOfTfm(tfm, [...indexOf.keys()]);
+  // The longest first, since a browser takes the first that fits, and `ff` fits in every `ffi`.
+  // The generator keeps TeX from making ¿ and ¡ of two marks a person typed (`escape.ts`).
+  for (const { from, code } of [...ligatures].sort((a, b) => b.from.length - a.from.length))
+    if (!INVERTED.test(texts(code) ?? ""))
+      font.substitution.add("liga", { sub: from.map(index), by: index(code) });
+  const gpos = gposOf(kerns.map(({ left, right, units }) => [index(left), index(right), units]));
+  const built = font.toArrayBuffer();
+  return gpos === undefined ? built : withTable(built, "GPOS", gpos);
 }
 
 /**
@@ -187,7 +210,7 @@ export function buildWebFont(
 export function webFontOf(font: PageFont): ArrayBuffer {
   if (font.outlines === undefined) throw new Error(`${font.name} has no outlines: ${font.missing}`);
   const space = ((font.tfm.params[2] ?? 0) / 2 ** 20) * UNITS_PER_EM;
-  return buildWebFont(font.name, font.outlines, font.text, space);
+  return buildWebFont(font.name, font.outlines, font.text, space, font.tfm);
 }
 
 /**

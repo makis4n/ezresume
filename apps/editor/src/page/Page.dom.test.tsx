@@ -54,6 +54,7 @@ const layoutAt = (y: number): FieldLayout => ({
   size: 10,
   x: 72,
   y,
+  end: 72,
   secondLine: undefined,
   baseline: [72],
 });
