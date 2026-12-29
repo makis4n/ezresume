@@ -271,7 +271,7 @@ const STACK = {
   alignItems: "flex-start",
   gap: "16px",
 } as const;
-const SHEET = { boxShadow: "0 0 0 1px #ddd" } as const;
+const SHEET = { boxShadow: "0 0 0 1px var(--line)" } as const;
 
 export interface PagesProps {
   /** Every page of the document, in order (`Shown.pages`). */
@@ -359,8 +359,8 @@ const TIP = {
   gap: "0.35em",
   padding: "2px 6px",
   borderRadius: "3px",
-  background: "#333",
-  color: "#fff",
+  background: "var(--tip)",
+  color: "var(--on-button)",
   font: "12px system-ui, sans-serif",
   whiteSpace: "nowrap",
   pointerEvents: "none",
@@ -369,8 +369,8 @@ const TIP = {
 /** A locked part's block while the pointer is over the part: marked, never as a field's overlay. */
 const BLOCK = {
   position: "absolute",
-  outline: "1px dashed #888",
-  background: "rgba(0, 0, 0, 0.04)",
+  outline: "1px dashed var(--edge)",
+  background: "color-mix(in srgb, var(--edge) 10%, transparent)",
   pointerEvents: "none",
 } as const;
 

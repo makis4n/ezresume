@@ -344,3 +344,87 @@ describe("a rich field open in its editor", () => {
     expect(closed).toBeGreaterThan(0);
   });
 });
+
+describe("the date picker", () => {
+  const PICKED = "fennel.dates";
+  let host: HTMLElement;
+  let root: Root;
+  const kept = Object.getOwnPropertyDescriptor(SVGElement.prototype, "getScreenCTM");
+
+  beforeEach(() => {
+    host = window.document.createElement("div");
+    window.document.body.append(host);
+    root = createRoot(host);
+    // The page draws one pixel a point, from the window's corner.
+    Object.defineProperty(SVGElement.prototype, "getScreenCTM", {
+      value: () => ({ a: 1 }),
+      configurable: true,
+    });
+    Object.assign(globalThis, {
+      DOMPoint: class {
+        constructor(
+          readonly x: number,
+          readonly y: number,
+        ) {}
+        matrixTransform() {
+          return this;
+        }
+      },
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    if (kept) Object.defineProperty(SVGElement.prototype, "getScreenCTM", kept);
+    else delete (SVGElement.prototype as { getScreenCTM?: unknown }).getScreenCTM;
+    delete (globalThis as { DOMPoint?: unknown }).DOMPoint;
+  });
+
+  it("takes the focus only once it is placed, and ends within the page", () => {
+    // Until it is placed it stands under the page, where Chrome scrolls to it as it takes the focus.
+    const document0 = newDocument("jake", curated("jake").sample);
+    const shown = shownIn(fontOf("cmr10", "cmr10"), document0);
+    const layout = shown.page.fields.get(ID)?.layout;
+    if (layout === undefined) throw new Error("no layout");
+    const fields = new Map([
+      [PICKED, { id: PICKED, glyphs: [], layout: { ...layout, x: 500, y: 100 } }],
+    ]);
+    const page = { ...shown.page, fields };
+    // A page 600 wide and a picker 300 wide, which jsdom lays out for neither.
+    const sheet = window.document.createElement("div");
+    sheet.innerHTML = '<div class="page" data-page="0"><svg></svg></div>';
+    host.before(sheet);
+    Object.defineProperty(sheet, "clientWidth", { value: 600 });
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { value: 300, configurable: true });
+    const focused: string[] = [];
+    const watch = (event: FocusEvent) =>
+      focused.push(
+        (event.target as HTMLElement).closest<HTMLElement>(".date-picker")?.style.left ?? "",
+      );
+    window.document.addEventListener("focusin", watch);
+    try {
+      act(() =>
+        root.render(
+          <Overlay
+            field={PICKED}
+            offset={0}
+            document={document0}
+            shown={{ ...shown, page, pages: [page] }}
+            page={sheet}
+            onCommand={() => {}}
+            onClose={() => {}}
+          />,
+        ),
+      );
+      // Under the dates it would run from 500 to 800: it starts at 300, to end at the page's edge.
+      expect(focused).toEqual(["300px"]);
+      expect((window.document.activeElement as HTMLInputElement).type).toBe("month");
+    } finally {
+      window.document.removeEventListener("focusin", watch);
+      if (width) Object.defineProperty(HTMLElement.prototype, "offsetWidth", width);
+      sheet.remove();
+    }
+  });
+});

@@ -101,7 +101,8 @@ describe("the document list's way in", () => {
     rendered();
     const input = picker();
     expect(input?.accept).toBe(".tex,.zip,.pdf");
-    expect(input?.closest("label")?.textContent).toContain("Import a resume");
+    expect(input?.closest("label")?.textContent).toContain("Choose a file");
+    expect(input?.closest("section")?.textContent).toContain("Import a resume");
     // The privacy sentence stands under the picker before any import starts.
     expect(host.textContent).toContain(PRIVACY_NOTE);
     const file = texFile();
@@ -137,18 +138,21 @@ describe("the document list's way in", () => {
     expect(calls.imported).toEqual([]);
   });
 
-  it("offers the three curated templates for a new document, each with its name, a line and its engine", () => {
+  it("shows the three curated templates for a new document, each with its picture, name and a line", () => {
     rendered();
-    expect(host.querySelector('ul[aria-label="Templates"]')).toBeNull();
-    act(() => buttonNamed("New").click());
     const cards = [...host.querySelectorAll('ul[aria-label="Templates"] li')].map(
       (card) => card.textContent,
     );
     expect(cards).toEqual([
-      `Jake's Resume ${TEMPLATE_LINES.jake} Engine: pdfTeX.`,
-      `AltaCV ${TEMPLATE_LINES.altacv} Engine: pdfTeX.`,
-      `Awesome-CV ${TEMPLATE_LINES["awesome-cv"]} Engine: XeTeX.`,
+      `Jake's Resume ${TEMPLATE_LINES.jake}`,
+      `AltaCV ${TEMPLATE_LINES.altacv}`,
+      `Awesome-CV ${TEMPLATE_LINES["awesome-cv"]}`,
     ]);
+    // A template with no picture of its page would show as an empty card.
+    for (const picture of host.querySelectorAll('ul[aria-label="Templates"] img'))
+      expect(picture.getAttribute("src")).toMatch(/\.webp$/);
+    // Nothing of TeX is said to a person who never sees LaTeX (decision 0110).
+    expect(host.textContent).not.toMatch(/TeX\b/);
     act(() => buttonNamed("AltaCV").click());
     expect(calls.started).toEqual(["altacv"]);
   });
@@ -159,7 +163,7 @@ describe("the document list's way in", () => {
     expect(status?.textContent).toContain("Finding the parts you can edit… 12 compiles so far.");
     // Nothing else starts while it runs: no picker, no new document, no document to open.
     expect(picker()).toBeNull();
-    expect(host.textContent).not.toContain("New");
+    expect(host.querySelector('ul[aria-label="Templates"]')).toBeNull();
     expect(buttonNamed("Quill Invented").disabled).toBe(true);
     act(() => buttonNamed("Cancel").click());
     expect(calls.cancelled).toBe(1);
@@ -205,7 +209,7 @@ describe("the document list's way in", () => {
     );
     // Nothing else starts meanwhile: no picker, no new document, no document to open.
     expect(picker()).toBeNull();
-    expect(host.textContent).not.toContain("New");
+    expect(host.querySelector('ul[aria-label="Templates"]')).toBeNull();
     expect(buttonNamed("Quill Invented").disabled).toBe(true);
     expect(dragged("drop", ["Files"], [texFile()]).event.defaultPrevented).toBe(true);
     expect(calls.imported).toEqual([]);

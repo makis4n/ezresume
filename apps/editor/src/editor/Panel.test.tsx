@@ -369,7 +369,7 @@ describe("Panel", () => {
       <Panel document={kept} lockedWords={lockedWords} onCommand={() => {}} onSeal={() => {}} />,
     );
     expect(html).toContain("<span>Hobbies Rowing, chess.</span>");
-    expect(html).toContain(`<small style="color:#9a5b00;font-style:italic">kept as it was</small>`);
+    expect(html).toContain(`<small class="panel-mark">kept as it was</small>`);
     expect(html).not.toContain("<span>Kept as it was</span>");
     expect(html).not.toContain("\\");
     // Asked before it goes, by its name.
@@ -388,7 +388,7 @@ describe("Panel", () => {
       );
       expect(row.map(({ props }) => props.words)).toEqual(["Hobbies Rowing, chess."]);
       const [remove] = elementsOf(row, new Set(["LockedRow", "Reorder"])).filter(
-        ({ type, props }) => type === "button" && props.children === "Remove",
+        ({ type, props }) => type === "button" && props.title === "Remove",
       );
       (remove?.props.onClick as () => void)();
     } finally {
@@ -448,9 +448,7 @@ describe("Panel", () => {
     const why = `title="${REQUIRED}"`;
     // The location's input and the link's label's, each with its mark.
     expect(html).toMatch(new RegExp(`Location<input [^>]*${why}[^>]*aria-required="true"`));
-    expect(html).toContain(
-      `<small style="color:#9a5b00;font-style:italic" ${why}>required</small>`,
-    );
+    expect(html).toContain(`<small class="panel-mark" ${why}>required</small>`);
     // A section's title the page shows has no input here, and is marked by its label.
     expect(html).toContain(`${why}>Title required</small>`);
     expect(html.split("Title required")).toHaveLength(sample.sections.length + 1);

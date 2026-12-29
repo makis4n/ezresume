@@ -311,7 +311,7 @@ describe("a signed-out editor", () => {
     act(() => root.render(<App />));
     await settle();
     expect(button("Sign in")).toBeUndefined();
-    expect(host.querySelector("header")).toBeNull();
+    expect(host.querySelector(".account")).toBeNull();
     expect(real.imported).toBe(false);
     expect(toSupabase()).toEqual([]);
     expect(fetched.every((url) => url.startsWith("/engine/"))).toBe(true);

@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Summary } from "../storage/store";
+import { CURATED } from "../templates/curated";
 import { DocumentList, editedAgo } from "./DocumentList";
 
 const NOW = Date.UTC(2026, 8, 25, 12);
@@ -55,7 +56,13 @@ describe("DocumentList", () => {
       },
       { id: "b", title: "Bo Lind", template: "later-template", createdAt: 0, updatedAt: -Infinity },
     ]);
-    expect(html).not.toContain("<img");
+    // The only pictures are the built-in templates': the title made none.
+    const pictures = html.match(/<img [^>]*>/g) ?? [];
+    expect(pictures).toHaveLength(CURATED.size);
+    for (const picture of pictures) {
+      expect(picture).toMatch(/ src="[^"]+\.webp"/);
+      expect(picture).not.toContain("onerror");
+    }
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).toContain("Jake&#x27;s Resume, edited ");
     expect(html).toContain("later-template, edited at an unknown time");

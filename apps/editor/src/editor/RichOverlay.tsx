@@ -319,7 +319,7 @@ const REFUSED = /^(insertParagraph|insertLineBreak|format|history)/;
 
 /** How the field's text is set, apart from its fonts, which `styleFor` gives. */
 const TEXT_STYLE =
-  "position: relative; white-space: pre; outline: 1px solid #0a7; outline-offset: 1px;";
+  "position: relative; white-space: pre; outline: 1.5px solid var(--editing-edge); outline-offset: 1px;";
 
 /** Class names that scope each editor's style to it. */
 let scopes = 0;
@@ -356,7 +356,7 @@ function styleFor(
     `${at} em { font-style: normal; ${font("italic")} }`,
     `${at} strong em, ${at} em strong { ${font("boldItalic")} }`,
     // Shaped by itself: hyperref's specials end TeX's kerns and ligatures at a link's edges.
-    `${at} .ProseMirror a { color: inherit; text-decoration: underline #0a7; unicode-bidi: isolate; }`,
+    `${at} .ProseMirror a { color: inherit; text-decoration: underline var(--editing-edge); unicode-bidi: isolate; }`,
     `${at} img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }`,
     `${at} .ProseMirror-hideselection *::selection { background: transparent; }`,
     `${at} .ProseMirror-hideselection { caret-color: transparent; }`,
@@ -379,18 +379,14 @@ const OVERLAY_STYLE = {
   letterSpacing: 0,
   textTransform: "none",
   textAlign: "left",
-  color: "#000",
+  color: "var(--ink)",
 } as const;
 
-/** How the bar and the popover look, in the editor's own type rather than the page's. */
+/** Where the bar and the popover are; `.float` gives them the editor's look, not the page's. */
 const CONTROLS_STYLE = {
   width: "max-content",
   marginTop: 4,
   padding: "3px 4px",
-  background: "#fff",
-  border: "1px solid #0a7",
-  font: "13px system-ui, sans-serif",
-  lineHeight: "normal",
   whiteSpace: "normal",
 } as const;
 
@@ -609,7 +605,7 @@ export function RichOverlay({
           <div
             // The lines are places, not items: the kth line's white is always the kth.
             key={k}
-            style={{ ...line, height: frame?.lineHeightPx, background: "#fff" }}
+            style={{ ...line, height: frame?.lineHeightPx, background: "var(--editing)" }}
           />
         ))}
       </div>
@@ -617,6 +613,7 @@ export function RichOverlay({
       <div
         role="toolbar"
         aria-label="Text style"
+        className="float"
         style={{ ...CONTROLS_STYLE, display: "flex", gap: 4 }}
         onMouseDown={keepFocus}
       >
@@ -702,6 +699,7 @@ function LinkPopover({
     <div
       role="group"
       aria-label="Link"
+      className="float"
       data-native-undo
       style={CONTROLS_STYLE}
       onMouseDown={keepFocus}

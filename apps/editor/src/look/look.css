@@ -1,0 +1,342 @@
+/*
+ * How the editor looks (decision 0110): its colours, named once for both modes, its font, and the
+ * looks of the plain elements every screen is made of. No component writes a colour of its own.
+ *
+ * Nothing here reaches the resume's page. The page is the real TeX output, and the overlay typed
+ * into over it matches TeX's lines to a pixel (decision 0004), so `.paper`, around both, puts back
+ * what they would inherit from a page with no stylesheet, and the elements' looks stop at its edge.
+ * The elements' looks count for little (`:where`), so that a screen's own rules win over them.
+ */
+
+:root {
+  /* Follows the device, unless the person has picked a mode (`mode.ts`). */
+  color-scheme: light dark;
+
+  --ground: light-dark(#f3f5f9, #10141d);
+  --desk: light-dark(#e4e8f0, #0a0d14);
+  --surface: light-dark(#ffffff, #181d29);
+  --field: light-dark(#ffffff, #212838);
+  --hover: light-dark(#f1f4fa, #212838);
+  --track: light-dark(#e9edf5, #0d1119);
+  --chosen: light-dark(#ffffff, #2f3a52);
+  --text: light-dark(#111827, #eef2fa);
+  --muted: light-dark(#4b5567, #a3aec4);
+  --line: light-dark(#dce1ea, #2b3447);
+  --edge: light-dark(#7f8aa0, #66738f);
+  --button: light-dark(#2450e0, #3562f0);
+  --accent: light-dark(#2450e0, #8daeff);
+  --focus: light-dark(#2450e0, #b9cdff);
+  --danger: light-dark(#b42318, #ff9b8f);
+  --warning: light-dark(#8a4b00, #f5c26b);
+  /* The same in both modes: the main button's text, and the resume's page. */
+  --on-button: #ffffff;
+  --paper: #ffffff;
+  --ink: #000000;
+  --editing: #e5ecff;
+  --editing-edge: #2450e0;
+  --tip: #111827;
+
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.1), 0 8px 24px rgb(16 24 40 / 0.1);
+  --lift: 0 1px 3px rgb(16 24 40 / 0.2);
+  --sans: "Instrument Sans Variable", system-ui, sans-serif;
+
+  background: var(--ground);
+}
+
+:root[data-mode="light"] {
+  color-scheme: light;
+}
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--text);
+  font: 1rem / 1.5 var(--sans);
+}
+
+/* The resume's page and what lies on it: always light, and as if there were no stylesheet. */
+.paper,
+.page {
+  color-scheme: light;
+  color: var(--text);
+}
+
+.page {
+  background: var(--paper);
+}
+
+.paper {
+  font: initial;
+  letter-spacing: initial;
+  word-spacing: initial;
+}
+
+.app :where(h1, h2, h3):not(:where(.paper *)) {
+  margin: 0;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.app h1:not(:where(.paper *)) {
+  font-size: 2.125rem;
+}
+
+.app h2:not(:where(.paper *)) {
+  font-size: 1.25rem;
+}
+
+.app h3:not(:where(.paper *)) {
+  font-size: 1rem;
+}
+
+.app :where(button, input, select, textarea, summary):not(:where(.paper *)):focus-visible,
+.app .button:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.app :where(button, .button):not(:where(.paper *)) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  font: 600 0.9375rem / 1.25 var(--sans);
+  cursor: pointer;
+}
+
+.app :where(button, .button):not(:where(.paper *)):hover {
+  background: var(--hover);
+}
+
+.app :where(button, .button).main:not(:where(.paper *)) {
+  border-color: transparent;
+  background: var(--button);
+  color: var(--on-button);
+}
+
+.app :where(button, .button).main:not(:where(.paper *)):hover {
+  background: color-mix(in srgb, var(--button) 88%, black);
+}
+
+/* A button that is quiet until pointed at, for what a person seldom needs. */
+.app :where(button, .button).quiet:not(:where(.paper *)) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.app :where(button, .button).quiet:not(:where(.paper *)):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.app :where(button, input, select, textarea):not(:where(.paper *)):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.app
+  :where(
+    input:not([type]),
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="url"],
+    input[type="tel"],
+    select,
+    textarea
+  ):not(:where(.paper *)) {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+  font: 0.9375rem / 1.25 var(--sans);
+}
+
+.app
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"]):not(:where(.paper *)) {
+  accent-color: var(--accent);
+}
+
+.app fieldset:not(:where(.paper *)) {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.app legend:not(:where(.paper *)) {
+  font-weight: 600;
+}
+
+/* What floats over the page beside what is being edited: in the editor's look, not the page's. */
+.float {
+  border: 1px solid var(--editing-edge);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 4px 16px rgb(16 24 40 / 0.18);
+  color: var(--text);
+  font: 0.8125rem / 1.25 var(--sans);
+}
+
+.float :where(button, input:not([type="checkbox"])) {
+  box-sizing: border-box;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+
+.float button {
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.float button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.float button[aria-pressed="true"] {
+  background: var(--editing);
+  color: var(--accent);
+}
+
+.float button[type="submit"] {
+  background: var(--button);
+  color: var(--on-button);
+}
+
+.float button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.float :is(button, input):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.float p {
+  margin: 0;
+}
+
+/* Something to read before going on: a problem, in its own colour and never by colour alone. */
+.notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--danger);
+}
+
+/* A panel on the ground. */
+.card {
+  box-sizing: border-box;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Read aloud, and not drawn: a control whose look is its label's, or an icon's name. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The header, over every screen: the name, the mode's switch, and the account. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 2rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.top-name {
+  margin-right: auto;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.app .modes {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  border: none;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--track);
+}
+
+.app .modes button {
+  min-height: 2rem;
+  width: 2.25rem;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.app .modes button:hover {
+  color: var(--text);
+}
+
+.app .modes button[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--text);
+  box-shadow: var(--lift);
+}
+
+/* The editor's screens under the header, until each has a layout of its own. */
+.app > main,
+.app > p {
+  margin: 0;
+  padding: 1.5rem 2rem;
+}
+
+/* The account's entry in the header: what it asks and says goes on lines of its own under it. */
+.account {
+  display: contents;
+}
+
+.account > :is(p, section) {
+  flex-basis: 100%;
+  margin: 0.25rem 0;
+}

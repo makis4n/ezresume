@@ -525,7 +525,7 @@ their numbers.
 
 ### Stage 0. CI back
 
-1. [ ] **CI green on `main`.** Once the owner has restored Actions billing, read the first runs on
+1. [x] **CI green on `main`.** Once the owner has restored Actions billing, read the first runs on
    `main` of `editor`, `accounts` and `repo`, the first to check milestone 4's items 4, 5 and 7 to
    10 at all and items 3 and 6 on `main`, and fix what fails. If the move to Ubuntu 26 breaks the
    local stack, pin the runner to `ubuntu-24.04` here. Done when every workflow's latest run on

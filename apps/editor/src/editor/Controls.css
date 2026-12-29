@@ -1,0 +1,87 @@
+/* The side panel's style controls (decision 0110). */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  font-size: 0.875rem;
+}
+
+.app .controls-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.app .controls-name {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* A legend is no flex item, so the group's gap does not reach under it. */
+.controls legend {
+  margin-bottom: 0.5rem;
+}
+
+.controls-ends {
+  display: flex;
+  justify-content: space-between;
+}
+
+.controls-marks {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.controls-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.controls input[type="range"] {
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+}
+
+.controls input[type="color"] {
+  box-sizing: border-box;
+  width: 3.5rem;
+  height: 2.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+}
+
+.controls-swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.app .controls-swatch {
+  width: 1.75rem;
+  min-height: 1.75rem;
+  margin: 0.375rem 0;
+  padding: 0;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+.controls-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--focus);
+}

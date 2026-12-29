@@ -1291,7 +1291,7 @@ class FieldRows {
       marginLeft: `${indent ?? 0}px`,
       width: width === undefined ? "" : `${width}px`,
       wordSpacing: `${row.wordSpacingSp * frame.pxPerSp}px`,
-      background: "#fff",
+      background: "var(--editing)",
     });
     return line;
   }
@@ -1304,7 +1304,7 @@ const OVERLAY_STYLE = {
   margin: "0",
   padding: "0",
   border: "0",
-  outline: "1px solid #0a7",
+  outline: "1.5px solid var(--editing-edge)",
   outlineOffset: "1px",
   whiteSpace: "pre",
   fontWeight: "normal",
@@ -1316,7 +1316,7 @@ const OVERLAY_STYLE = {
   letterSpacing: "0",
   textTransform: "none",
   textAlign: "left",
-  color: "#000",
+  color: "var(--ink)",
 } as const;
 
 type OpenProps = OverlayProps & { placement: Placement };
@@ -1594,15 +1594,25 @@ function DatePicker({
     if (!ctm) return;
     const at = new DOMPoint(layout.x, layout.y).matrixTransform(ctm);
     const box = page.getBoundingClientRect();
+    const left = at.x - box.left - page.clientLeft + page.scrollLeft;
+    // Dates stand at the page's right edge, where the picker, wider than they are, would lie over
+    // the side panel: it starts further left, as far as it takes to end within the page.
+    const last = page.clientWidth - (root.current?.offsetWidth ?? 0);
     setPlace({
-      left: at.x - box.left - page.clientLeft + page.scrollLeft,
+      left: page.clientWidth === 0 ? left : Math.max(0, Math.min(left, last)),
       // Below the baseline by the font's descent and a little more.
       top: at.y + 0.35 * layout.size * ctm.a - box.top - page.clientTop + page.scrollTop,
     });
   }, [page, shown, layout, placement.page]);
 
+  // Once it is placed, and not before: until then it stands under the page, and Chrome scrolls to a
+  // month's input that takes the focus, whatever `preventScroll` says.
+  const placed = place !== undefined;
   useEffect(() => {
-    first.current?.focus({ preventScroll: true });
+    if (placed) first.current?.focus({ preventScroll: true });
+  }, [placed]);
+
+  useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) latest.current();
     };
@@ -1625,7 +1635,7 @@ function DatePicker({
   return (
     <div
       ref={root}
-      className="date-picker"
+      className="date-picker float"
       role="dialog"
       style={{
         position: "absolute",
@@ -1635,10 +1645,9 @@ function DatePicker({
         display: "flex",
         gap: "0.5em",
         alignItems: "center",
-        padding: "0.4em 0.6em",
-        background: "#fff",
-        border: "1px solid #0a7",
-        font: "13px system-ui, sans-serif",
+        padding: "0.5rem 0.75rem",
+        width: "max-content",
+        whiteSpace: "nowrap",
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;

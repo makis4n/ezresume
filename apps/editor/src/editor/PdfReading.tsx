@@ -94,14 +94,14 @@ export function PdfReadingSetting({
   onChange(answer: PdfConsent): void;
 }) {
   return (
-    <p>
+    <p className="docs-setting">
       <label>
         <input
           type="checkbox"
           checked={consent === "yes"}
           onChange={(event) => onChange(event.currentTarget.checked ? "yes" : "no")}
         />{" "}
-        {SETTING_LABEL}
+        <span>{SETTING_LABEL}</span>
       </label>
     </p>
   );

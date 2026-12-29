@@ -17,6 +17,15 @@ export default defineConfig({
   // The compile worker is a module worker, which loads the import's pipeline only when a resume is
   // imported (decision 0038), so its build is one too, split where it imports.
   worker: { format: "es" },
+  // The browsers whose own `light-dark()` the look is made of (decision 0110). For older ones the
+  // build would write each colour out for the root's mode alone, and the resume's page, light in
+  // both modes, would take the dark one's text.
+  build: {
+    cssTarget: ["chrome123", "edge123", "firefox120", "safari17.5"],
+    // Every font and picture stays a file of its own: the hosted editor's policy takes none written
+    // into the stylesheet as a `data:` address (decision 0101).
+    assetsInlineLimit: 0,
+  },
   test: {
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],

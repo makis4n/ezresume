@@ -18,7 +18,7 @@
  * what could have been redone.
  */
 
-import { type CSSProperties, useId } from "react";
+import { useId } from "react";
 import { formatDate } from "../templates/dates";
 import {
   type ControlValues,
@@ -27,6 +27,8 @@ import {
   fontSizes,
   type TemplatePackage,
 } from "../templates/package";
+import "./Side.css";
+import "./Controls.css";
 
 /** A change to one control: its name, and the value it takes. */
 export type ControlChange = {
@@ -99,7 +101,7 @@ export function Controls({ pkg, values, onChange, onSeal }: ControlsProps) {
   const shown = { ...defaultControls(pkg), ...values };
   const { pageSize, margins, fontSize, font, accent, density, dateFormat } = pkg.controls;
   return (
-    <aside aria-label="Style" style={PANEL}>
+    <aside aria-label="Style" className="controls">
       {pageSize && (
         <PageSizeControl
           id={`${id}-page-size`}
@@ -151,20 +153,22 @@ export function PageSizeControl({
   onChange: OnChange;
 }) {
   return (
-    <fieldset style={GROUP}>
-      <legend style={LEGEND}>Page size</legend>
-      {PAGE_SIZES.map(({ size, name }) => (
-        <label key={size}>
-          <input
-            type="radio"
-            name={id}
-            value={size}
-            checked={value === size}
-            onChange={() => onChange({ name: "pageSize", value: size })}
-          />{" "}
-          {name}
-        </label>
-      ))}
+    <fieldset className="controls-group">
+      <legend className="controls-name">Page size</legend>
+      <div className="controls-row">
+        {PAGE_SIZES.map(({ size, name }) => (
+          <label key={size}>
+            <input
+              type="radio"
+              name={id}
+              value={size}
+              checked={value === size}
+              onChange={() => onChange({ name: "pageSize", value: size })}
+            />{" "}
+            {name}
+          </label>
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -189,12 +193,12 @@ export function MarginsControl({
   const slider = `${id}-slider`;
   const shown = value.toFixed(1);
   return (
-    <div style={GROUP}>
-      <div style={SPREAD}>
-        <label htmlFor={slider} style={LEGEND}>
+    <div className="controls-group">
+      <div className="controls-ends">
+        <label htmlFor={slider} className="controls-name">
           Margins
         </label>
-        <output htmlFor={slider} style={QUIET}>
+        <output htmlFor={slider} className="muted">
           {shown} in
         </output>
       </div>
@@ -221,7 +225,7 @@ export function MarginsControl({
         ))}
       </datalist>
       {/* Browsers draw a datalist's marks on a slider but not their names, so these do. */}
-      <div aria-hidden="true" style={{ ...SPREAD, ...QUIET, fontSize: "12px" }}>
+      <div aria-hidden="true" className="controls-ends controls-marks">
         {MARGIN_MARKS.map(({ inches, name }) => (
           <span key={inches}>{name}</span>
         ))}
@@ -271,12 +275,12 @@ export function FontSizeControl({
       sizes[0] ?? halfPoints(size),
     );
   return (
-    <div style={GROUP}>
-      <div style={SPREAD}>
-        <label htmlFor={slider} style={LEGEND}>
+    <div className="controls-group">
+      <div className="controls-ends">
+        <label htmlFor={slider} className="controls-name">
           Font size
         </label>
-        <output htmlFor={slider} style={QUIET}>
+        <output htmlFor={slider} className="muted">
           {shown} pt
         </output>
       </div>
@@ -315,8 +319,8 @@ export function FontControl({
   onChange: OnChange;
 }) {
   return (
-    <label style={GROUP}>
-      <span style={LEGEND}>Font</span>
+    <label className="controls-group">
+      <span className="controls-name">Font</span>
       <select
         value={value}
         onChange={(event) => onChange({ name: "font", value: event.target.value })}
@@ -348,9 +352,9 @@ export function AccentControl({
 }) {
   const current = value.toUpperCase();
   return (
-    <fieldset style={GROUP}>
-      <legend style={LEGEND}>Accent colour</legend>
-      <div style={ROW}>
+    <fieldset className="controls-group">
+      <legend className="controls-name">Accent colour</legend>
+      <div className="controls-swatches">
         {SWATCHES.map(({ colour, name }) => (
           <button
             key={colour}
@@ -361,11 +365,12 @@ export function AccentControl({
             onClick={() => {
               if (current !== colour) onChange({ name: "accent", value: colour });
             }}
-            style={{ ...SWATCH, background: colour, ...(current === colour ? CHOSEN : {}) }}
+            className="controls-swatch"
+            style={{ background: colour }}
           />
         ))}
       </div>
-      <label>
+      <label className="controls-row">
         Other colour{" "}
         <input
           type="color"
@@ -392,9 +397,9 @@ export function DensityControl({
   onChange: OnChange;
 }) {
   return (
-    <fieldset style={GROUP}>
-      <legend style={LEGEND}>Density</legend>
-      <div style={ROW}>
+    <fieldset className="controls-group">
+      <legend className="controls-name">Density</legend>
+      <div className="choices">
         {DENSITIES.map(({ density, name }) => (
           <button
             key={density}
@@ -403,7 +408,6 @@ export function DensityControl({
             onClick={() => {
               if (value !== density) onChange({ name: "density", value: density });
             }}
-            style={value === density ? { ...SEGMENT, ...PRESSED } : SEGMENT}
           >
             {name}
           </button>
@@ -416,8 +420,8 @@ export function DensityControl({
 /** The four date formats, each shown as a date in it, since a pattern is not plain English. */
 export function DateFormatControl({ value, onChange }: { value: DateFormat; onChange: OnChange }) {
   return (
-    <label style={GROUP}>
-      <span style={LEGEND}>Date format</span>
+    <label className="controls-group">
+      <span className="controls-name">Date format</span>
       <select
         value={value}
         onChange={(event) =>
@@ -433,43 +437,3 @@ export function DateFormatControl({ value, onChange }: { value: DateFormat; onCh
     </label>
   );
 }
-
-const PANEL: CSSProperties = {
-  flex: "none",
-  width: "15rem",
-  display: "flex",
-  flexDirection: "column",
-  gap: "1.25rem",
-  font: "14px system-ui, sans-serif",
-};
-const GROUP: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "0.4rem",
-  margin: 0,
-  padding: 0,
-  border: "none",
-};
-const LEGEND: CSSProperties = { padding: 0, fontWeight: 600 };
-const QUIET: CSSProperties = { color: "#555" };
-const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", gap: "0.4rem" };
-const SPREAD: CSSProperties = { display: "flex", justifyContent: "space-between" };
-const SWATCH: CSSProperties = {
-  width: "1.5rem",
-  height: "1.5rem",
-  padding: 0,
-  border: "2px solid white",
-  borderRadius: "50%",
-  boxShadow: "0 0 0 1px #999",
-  cursor: "pointer",
-};
-const CHOSEN: CSSProperties = { boxShadow: "0 0 0 2px #1a73e8" };
-const SEGMENT: CSSProperties = {
-  flex: 1,
-  padding: "0.3rem 0",
-  border: "1px solid #999",
-  borderRadius: "4px",
-  background: "white",
-  cursor: "pointer",
-};
-const PRESSED: CSSProperties = { background: "#e6e6e6", fontWeight: 600 };

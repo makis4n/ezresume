@@ -1,7 +1,7 @@
 /**
  * The documents kept in this browser, the most recently edited first: open one, start a new one
- * from a curated template's sample, chosen among the three (milestone 3 item 12), import one, or
- * delete one. It shows what the store keeps beside each document, so listing them compiles nothing
+ * from a curated template's sample, chosen among pictures of the three (milestone 3 item 12, decision
+ * 0110), import one, or delete one. It shows what the store keeps beside each document, so listing them compiles nothing
  * and parses no document.
  *
  * "Import a resume" takes a `.tex` file or a zip, or the `.tex` with the files beside it, from a
@@ -28,7 +28,7 @@
  */
 
 import type { DragEvent } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { PLACE_MARKS, REFUSED_WHY } from "../account/messages";
 import { PRIVACY_NOTE } from "../import/privacy";
 import type { Report } from "../import/report";
@@ -38,6 +38,8 @@ import { CURATED } from "../templates/curated";
 import { IMPORTED_PREFIX } from "../templates/package";
 import { ImportReport } from "./ImportReport";
 import { PdfReadingQuestion, PdfReadingSetting, PdfSendingNotice } from "./PdfReading";
+import { PICTURES } from "./pictures";
+import "./DocumentList.css";
 
 /**
  * Where an import is, as the progress line says it: its step's name, and the compiles so far, for
@@ -152,9 +154,6 @@ export const TEMPLATE_LINES: Readonly<Record<string, string>> = {
   "awesome-cv": "A bold header and an accent colour, set in Roboto and Source Sans Pro.",
 };
 
-/** An engine as the chooser names it. */
-const ENGINE_NAMES = { pdftex: "pdfTeX", xetex: "XeTeX" } as const;
-
 /** What the file picker takes: a `.tex` file or a zip, or a PDF (item 14). */
 export const TAKES = ".tex,.zip,.pdf";
 
@@ -188,8 +187,10 @@ export function DocumentList({
   places,
   onAddToAccount,
 }: DocumentListProps) {
-  const [choosing, setChoosing] = useState(false);
   const [over, setOver] = useState(false);
+  const start = useId();
+  const bring = useId();
+  const own = useId();
   const now = Date.now();
   const remove = (summary: Summary) => {
     if (window.confirm(`Delete “${summary.title}”? It cannot be brought back.`))
@@ -201,6 +202,7 @@ export function DocumentList({
   };
   return (
     <main
+      className="docs"
       onDragOver={(event) => {
         if (!holdsFiles(event)) return;
         // Taking every drag of files keeps the browser from opening the file in the tab, which
@@ -223,15 +225,20 @@ export function DocumentList({
         importFiles([...(event.dataTransfer?.files ?? [])]);
       }}
     >
-      <h1>Documents</h1>
-      {notice && <p role="alert">{notice}</p>}
+      <h1 className="unseen">Documents</h1>
+      {notice && (
+        <p role="alert" className="notice">
+          {notice}
+        </p>
+      )}
       {notice && pdfOffer && !busy && (
-        <p>
-          {PDF_OFFER}{" "}
-          <label>
-            {PDF_OFFER_PICK}{" "}
+        <div className="card docs-offer">
+          <p>{PDF_OFFER}</p>
+          <label className="button">
+            {PDF_OFFER_PICK}
             <input
               type="file"
+              className="unseen"
               accept=".pdf,application/pdf"
               onChange={(event) => {
                 const [file] = [...(event.currentTarget.files ?? [])];
@@ -240,19 +247,23 @@ export function DocumentList({
               }}
             />
           </label>
-        </p>
+        </div>
       )}
       {pdfQuestion ? (
-        <PdfReadingQuestion onAnswer={pdfQuestion.onAnswer} onCancel={pdfQuestion.onCancel} />
+        <div className="card docs-busy">
+          <PdfReadingQuestion onAnswer={pdfQuestion.onAnswer} onCancel={pdfQuestion.onCancel} />
+        </div>
       ) : waiting ? (
-        <ImportReport
-          report={waiting.report}
-          onContinue={waiting.onContinue}
-          onStop={waiting.onStop}
-          {...(waiting.onMove === undefined ? {} : { onMove: waiting.onMove })}
-        />
+        <div className="card docs-busy">
+          <ImportReport
+            report={waiting.report}
+            onContinue={waiting.onContinue}
+            onStop={waiting.onStop}
+            {...(waiting.onMove === undefined ? {} : { onMove: waiting.onMove })}
+          />
+        </div>
       ) : importing ? (
-        <>
+        <div className="card docs-busy">
           <p role="status">
             {importing.label}…
             {importing.compiles === undefined
@@ -263,20 +274,43 @@ export function DocumentList({
             </button>
           </p>
           {importing.sending && <PdfSendingNotice />}
-        </>
+        </div>
       ) : (
-        <>
-          <p>
-            <button type="button" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-              New
-            </button>
+        <section className="docs-start" aria-labelledby={start}>
+          <h2 id={start} className="docs-title">
+            Start a resume
+          </h2>
+          <div className="docs-ways">
+            <ul aria-label="Templates" className="docs-templates">
+              {[...CURATED.values()].map(({ package: pkg }) => (
+                <li key={pkg.id} className="docs-template">
+                  <img src={PICTURES[pkg.id]} alt="" width={520} height={673} />
+                  <button type="button" onClick={() => onNew(pkg.id)}>
+                    {pkg.name}
+                  </button>{" "}
+                  <span className="muted">{TEMPLATE_LINES[pkg.id] ?? ""}</span>
+                </li>
+              ))}
+            </ul>
             {onImport && (
-              <>
-                {" "}
-                <label>
-                  Import a resume{" "}
+              <section
+                aria-labelledby={bring}
+                className={over ? "card docs-import over" : "card docs-import"}
+              >
+                <h3 id={bring} className="docs-heading">
+                  Import a resume
+                </h3>
+                <p>
+                  {over
+                    ? "Drop your .tex file, zip or PDF to import it."
+                    : "Drop your .tex file, zip or PDF anywhere here."}
+                </p>
+                <label className="button main">
+                  Choose a file
                   <input
                     type="file"
+                    className="unseen"
+                    aria-describedby={bring}
                     accept={TAKES}
                     multiple
                     onChange={(event) => {
@@ -287,58 +321,51 @@ export function DocumentList({
                     }}
                   />
                 </label>
-              </>
+                <p className="muted">{PDF_NOTE}</p>
+                <p className="muted">{PRIVACY_NOTE}</p>
+                {pdfReading && (
+                  <PdfReadingSetting consent={pdfReading.consent} onChange={pdfReading.onChange} />
+                )}
+              </section>
             )}
-          </p>
-          {onImport && (
-            <p>
-              {over
-                ? "Drop your .tex file, zip or PDF to import it."
-                : "Or drop your .tex file, zip or PDF anywhere here."}{" "}
-              {PRIVACY_NOTE}
-            </p>
-          )}
-          {onImport && <p>{PDF_NOTE}</p>}
-          {pdfReading && (
-            <PdfReadingSetting consent={pdfReading.consent} onChange={pdfReading.onChange} />
-          )}
-          {choosing && (
-            <ul aria-label="Templates">
-              {[...CURATED.values()].map(({ package: pkg }) => (
-                <li key={pkg.id}>
-                  <button type="button" onClick={() => onNew(pkg.id)}>
-                    {pkg.name}
+          </div>
+        </section>
+      )}
+      <section className="docs-own" aria-labelledby={own}>
+        <h2 id={own}>Your resumes</h2>
+        {documents.length === 0 ? (
+          <p className="muted">No resumes yet. Pick a template or import one to start.</p>
+        ) : (
+          <ul className="docs-list">
+            {documents.map((summary) => (
+              <li key={summary.id}>
+                <div className="docs-what">
+                  <button type="button" disabled={busy} onClick={() => onOpen(summary.id)}>
+                    {summary.title}
                   </button>{" "}
-                  {TEMPLATE_LINES[pkg.id] ?? ""} Engine: {ENGINE_NAMES[pkg.engine]}.
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {documents.length === 0 ? (
-        <p>No documents yet.</p>
-      ) : (
-        <ul>
-          {documents.map((summary) => (
-            <li key={summary.id}>
-              <button type="button" disabled={busy} onClick={() => onOpen(summary.id)}>
-                {summary.title}
-              </button>{" "}
-              {templateName(summary)}, edited {editedAgo(summary.updatedAt, now)}{" "}
-              <Place
-                where={places?.get(summary.id)}
-                {...(onAddToAccount === undefined
-                  ? {}
-                  : { onAdd: () => onAddToAccount(summary.id) })}
-              />
-              <button type="button" disabled={busy} onClick={() => remove(summary)}>
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <div className="muted">
+                    {templateName(summary)}, edited {editedAgo(summary.updatedAt, now)}
+                  </div>
+                </div>
+                <Place
+                  where={places?.get(summary.id)}
+                  {...(onAddToAccount === undefined
+                    ? {}
+                    : { onAdd: () => onAddToAccount(summary.id) })}
+                />
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => remove(summary)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </main>
   );
 }
@@ -351,8 +378,10 @@ function Place({ where, onAdd }: { where: Where | undefined; onAdd?: () => void 
   if (where === undefined) return null;
   return (
     <>
-      <em>{PLACE_MARKS[where]}</em>
-      {where === "refused" && `. ${REFUSED_WHY}`}{" "}
+      <span className="docs-where">
+        <em>{PLACE_MARKS[where]}</em>
+        {where === "refused" && `. ${REFUSED_WHY}`}
+      </span>{" "}
       {where === "only-here" && onAdd && (
         <>
           <button type="button" onClick={onAdd}>
