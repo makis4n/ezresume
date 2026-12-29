@@ -58,6 +58,7 @@ import {
   slantOf,
   spaceWidths,
   variantFontsOf,
+  withOthers,
 } from "./Overlay";
 import { breakRuns, docToRuns, RICH_SCHEMA, runsToDoc, type Variant } from "./rich";
 
@@ -94,7 +95,7 @@ const BULLET_SPECIAL =
   "rt:p:fennel-1.text:hsize=542.02501pt;leftskip=0.0pt;rightskip=0.0pt plus 1.0fil;" +
   "parfillskip=0.0pt plus 1.0fil;pretolerance=100;tolerance=200;emergencystretch=0.0pt;" +
   "hangindent=0.0pt;hangafter=1;parshape=1;inner=0;shape=34.93008pt,507.09492pt;" +
-  "spaceskip=0.0pt;xspaceskip=0.0pt";
+  "spaceskip=0.0pt;xspaceskip=0.0pt;periodsf=3000";
 const BULLET_PARAGRAPH = parseParagraph(BULLET_SPECIAL) as Paragraph;
 
 /** The bullet's special with some values replaced, in decision 0007's order. */
@@ -126,16 +127,21 @@ describe("layoutRows", () => {
     // TeX shrank the second line by 1.46 pt to fit it; the ragged lines keep their spaces.
     expect(rows[0]?.wordSpacingSp).toBe(0);
     expect(rows[2]?.wordSpacingSp).toBe(0);
-    const spaces = (texts(BULLET, rows)[1]?.trimEnd().match(/ /g) ?? []).length;
-    expect(((rows[1]?.wordSpacingSp ?? 0) * spaces) / PT).toBeCloseTo(-1.46, 2);
+    const [, second] = rows;
+    if (second === undefined) throw new Error("no second line");
+    const spaces = [...(texts(BULLET, rows)[1]?.trimEnd().matchAll(/ /g) ?? [])];
+    const shrunk = spaces.reduce((sum, { index }) => sum + spacingAt(second, 115 + index), 0);
+    expect(shrunk / PT).toBeCloseTo(-1.46, 2);
   });
 
-  it("widens a row's spaces by the extra space TeX sets after a sentence", () => {
+  it("widens the space after a sentence by TeX's extra space, and no other", () => {
     // The browser sets each space as the font's; TeX sets the one after "it." an extra 1.11 pt.
-    const text = "Shipped it. Then wrote the notes.";
-    const [row] = layoutRows(text, face, params);
-    expect(((row?.wordSpacingSp ?? 0) * 5) / PT).toBeCloseTo(1.11111, 4);
-    expect(layoutRows("Shipped it, then wrote the notes.", face, params)[0]?.wordSpacingSp).toBe(0);
+    const [row] = layoutRows("Shipped it. Then wrote the notes.", face, params);
+    expect(row?.wordSpacingSp).toBe(0);
+    expect(row?.apart?.map(({ from, to }) => [from, to])).toEqual([[11, 12]]);
+    expect((row?.apart?.[0]?.wordSpacingSp ?? 0) / PT).toBeCloseTo(1.11111, 4);
+    const comma = layoutRows("Shipped it, then wrote the notes.", face, params);
+    expect(comma).toEqual([{ from: 0, to: 33, wordSpacingSp: 0 }]);
   });
 
   it("stretches the full lines of a justified paragraph, and not its last", () => {
@@ -430,17 +436,17 @@ describe("faceFor", () => {
     return { kind: "native", name, file: parseNativeFont(new Uint8Array(font.toArrayBuffer())) };
   }
 
-  it("measures a native font's characters by their glyphs' advances, with no ligature or kern", () => {
+  it("measures a native font's characters by their glyphs' advances, and joins its ligatures", () => {
     const face = faceFor({ font: nativeFont("Invented-Regular.otf"), size: 10 });
     const f = face.codeFor("f");
     expect(f).toBe(2);
     // 600 units of a 2000-unit em at 10 pt, rounded to a scaled point.
     expect(face.widthOf(f ?? -1)).toBe(Math.round((600 * 10 * PT) / 2000));
-    expect(face.ligKern).toBeUndefined();
+    expect(face.shape?.([f ?? -1])?.kernAfter).toEqual([0]);
     expect(face.hyphenChar).toBe(face.codeFor("-"));
-    // XeTeX sets f and i as its fi; the overlay leaves that to the page and sets them apart.
+    // XeTeX sets f and i as its fi, and so does the browser from the same file (decision 0111).
     const boxes = paragraphNodes("fi", face).filter((node) => node.kind === "box");
-    expect(boxes.map((node) => node.kind === "box" && node.code)).toEqual([2, 3]);
+    expect(boxes.map((node) => node.kind === "box" && node.code)).toEqual([4]);
   });
 
   it("gives a native font XeTeX's interword glue: its space, half to stretch, a third to shrink", () => {
@@ -558,11 +564,24 @@ function layoutAt(x: number, more: Partial<FieldLayout> = {}): FieldLayout {
     size: 10,
     x,
     y: 100,
+    end: x,
     secondLine: undefined,
     baseline: [x],
     ...more,
   };
 }
+
+describe("withOthers", () => {
+  const symbols = { font: { ...cmr10Font(), name: "ts1-lmr10" }, size: 10 };
+
+  it("puts a field's other fonts before the browser's serif, each once", () => {
+    const own = '"rt-ec-lmr10", serif';
+    expect(withOthers(own, [symbols, symbols])).toBe('"rt-ec-lmr10", "rt-ts1-lmr10", serif');
+    expect(withOthers(own, [])).toBe(own);
+    // A letter font the browser refused leaves the serif to stand for it.
+    expect(withOthers("serif", [symbols])).toBe('"rt-ts1-lmr10", serif');
+  });
+});
 
 describe("lineStartOf", () => {
   const hsize = 400 * PT;
@@ -593,6 +612,17 @@ describe("lineStartOf", () => {
     const wide = [{ indent: 0, width: 800 * PT }];
     expect(lineStartOf(layout, wide, 100 * PT, ZERO_GLUE)).toBe(640);
     expect(lineStartOf(layout, wide, 600 * PT, ZERO_GLUE)).toBe(150);
+  });
+
+  it("takes nothing for the line's start that leaves no room for what the page set on it", () => {
+    // A bullet's mark 12 pt to the left of the field, on a line 380 pt wide. A field 370 pt long
+    // would not fit on a line that starts at the mark, so its line starts where it does.
+    const bullet = (length: number) => layoutAt(92, { end: 92 + length, baseline: [80, 92, 97] });
+    expect(lineStartOf(bullet(370), lines, hsize, ZERO_GLUE)).toBe(92);
+    expect(lineStartOf(bullet(300), lines, hsize, ZERO_GLUE)).toBe(80);
+    // A field that fills its line to the last scaled point, and one a long word runs past its end.
+    expect(lineStartOf(bullet(380), lines, hsize, ZERO_GLUE)).toBe(92);
+    expect(lineStartOf(bullet(450), lines, hsize, ZERO_GLUE)).toBe(92);
   });
 });
 
@@ -789,7 +819,8 @@ function compare(page: DrawnPage, id: string, text: string) {
   const layout = page.fields.get(id)?.layout;
   if (!layout) throw new Error(`${id} has no layout`);
   const setting = settingFor(id, layout, page.size.width);
-  const rows = layoutRows(text, setting.face, setting.params, setting.folded);
+  const { face, params, folded, spaces } = setting;
+  const rows = layoutRows(text, face, params, folded, spaces);
   return { rows: rowStarts(text, rows), page: pageLines(page, id), setting, layout };
 }
 
@@ -799,11 +830,19 @@ function compare(page: DrawnPage, id: string, text: string) {
  * spacing; in the case the page folds the field to (`shownCase`).
  */
 function overlayEnds(text: string, setting: Setting): { first: number; last: number; x: number }[] {
-  const { face, params, folded } = setting;
-  const nodes = paragraphNodes(shownCase(text, folded), face, params);
-  const rows = layoutRows(text, face, params, folded);
+  const { face, params, folded, spaces } = setting;
+  const nodes = paragraphNodes(shownCase(text, folded), face, spaces);
+  const rows = layoutRows(text, face, params, folded, spaces);
   return rowEnds(nodes, rows, () => face.spaceGlue().space);
 }
+
+/** What a row sets the space at an offset wider by: its own, where it is set apart. */
+const spacingAt = (row: Row, offset: number) =>
+  row.apart?.find((space) => space.from === offset)?.wordSpacingSp ?? row.wordSpacingSp;
+
+/** The kern after a hyphen a row does not end at, which a finished line has (`packed`). */
+const packedIn = (node: Extract<BreakNode, { kind: "disc" }>, row: Row) =>
+  node.offset > row.from && node.offset < row.to ? (node.packed ?? 0) : 0;
 
 /** `overlayEnds` for rows of `nodes` whose spaces the browser sets at `space` before spacing. */
 function rowEnds(
@@ -823,8 +862,9 @@ function rowEnds(
         last = { offset: node.offset, x };
         x += node.width;
       } else if (node.kind === "kern") x += first === undefined ? 0 : node.width;
+      else if (node.kind === "disc") x += packedIn(node, row);
       else if (node.kind === "glue" && first !== undefined)
-        x += space(node.offset) + row.wordSpacingSp;
+        x += space(node.offset) + spacingAt(row, node.offset);
     }
     return first === undefined ? [] : [{ first, last: last.offset, x: last.x / PT }];
   });
@@ -942,15 +982,15 @@ function rowDrift(
   setting: Setting,
   glyphs: readonly GlyphBox[],
 ): { most: number; mean: number; glyphs: number } {
-  const { face, params } = setting;
-  const nodes = paragraphNodes(text, face, params);
+  const { face, params, folded, spaces } = setting;
+  const nodes = paragraphNodes(text, face, spaces);
   const pageX = new Map<number, number>();
   for (const glyph of glyphs)
     if (glyph.offset !== undefined && !pageX.has(glyph.offset)) pageX.set(glyph.offset, glyph.x);
   let most = 0;
   let total = 0;
   let count = 0;
-  for (const row of layoutRows(text, face, params)) {
+  for (const row of layoutRows(text, face, params, folded, spaces)) {
     let x = 0;
     let first: number | undefined;
     for (const node of nodes) {
@@ -968,8 +1008,9 @@ function rowDrift(
         }
         x += node.width;
       } else if (node.kind === "kern") x += first === undefined ? 0 : node.width;
+      else if (node.kind === "disc") x += packedIn(node, row);
       else if (node.kind === "glue" && first !== undefined)
-        x += face.spaceGlue().space + row.wordSpacingSp;
+        x += face.spaceGlue().space + spacingAt(row, node.offset);
     }
   }
   return { most, mean: count > 0 ? total / count : 0, glyphs: count };
@@ -1446,7 +1487,7 @@ describe.skipIf(!engineAvailable())("the overlay's lines against TeX's", () => {
         const x = (offset: number) => glyphs.find((glyph) => glyph.offset === offset)?.x ?? NaN;
         const onPage = x(gull.indexOf("the")) - x(0);
         expect(onPage, more).toBeCloseTo(moved, 2);
-        // The overlay's, within Roboto's kerning of o and v, and v and e, which it leaves to the page.
+        // The overlay's, with Roboto's kerns of o and v, and v and e, stretched as the font is.
         const layout = page.fields.get("gull-1.text")?.layout;
         if (!layout) throw new Error("gull-1.text has no layout");
         const { face } = settingFor("gull-1.text", layout, page.size.width);
@@ -1460,8 +1501,7 @@ describe.skipIf(!engineAvailable())("the overlay's lines against TeX's", () => {
             break;
           }
         }
-        // Roboto kerns them by 0.14 pt at this size, and extend by 85% of it.
-        expect(Math.abs(measured / PT - onPage), more).toBeLessThan(0.2);
+        expect(Math.abs(measured / PT - onPage), more).toBeLessThan(0.01);
         const { rows, page: lines } = compare(page, "spaced-0.text", text);
         expect(rows, more).toEqual(lines);
       }
@@ -1607,19 +1647,19 @@ x\end{document}`;
       }
     }, 60_000);
 
-    it("says how far the rows drift from a paragraph XeTeX kerns and joins", async () => {
-      // Reported, not asserted: XeTeX kerns and joins within a word, which the overlay leaves to
-      // the page (decision 0014), so its rows drift within a line, and may break a line apart.
+    it("sets every glyph of a paragraph XeTeX kerns and joins where XeTeX did", async () => {
+      // XeTeX's kerns and ligatures, and its wider space after a sentence (decision 0111): each
+      // glyph stands where the page has it in its row, to two hundredths of a point. A straight
+      // apostrophe would not: XeTeX sets it curled, and the overlay as it was typed (decision 0014).
       const text =
-        "Wrote the typesetting service from scratch, cutting every proof's turnaround to forty minutes; every regional office now relies on it, and every team reviews layouts faster than before, with fewer errors and far less rework for the editors every year.";
+        "Wrote the typesetting service from scratch, cutting every proof’s turnaround to forty minutes. Every regional office now relies on it. Five teams review their official layouts faster than before, with fewer errors and far less rework for the editors every year.";
       const page = await invented(withBullets("kerned", [text]), "overlay-xetex-kerned");
       const { rows, page: lines, setting } = compare(page, "kerned-0.text", text);
+      expect(rows).toEqual(lines);
       const glyphs = page.glyphs.filter((glyph) => glyph.field === "kerned-0.text");
       const drift = rowDrift(text, setting, glyphs);
-      console.log(
-        `invented XeTeX template, a kerned paragraph: rows ${JSON.stringify(rows)}, XeTeX's lines ${JSON.stringify(lines)}; drift within a row at most ${drift.most.toFixed(2)} pt, ${drift.mean.toFixed(2)} pt on average over ${drift.glyphs} glyphs`,
-      );
-      expect(drift.glyphs).toBeGreaterThan(100);
+      expect(drift.glyphs).toBeGreaterThan(200);
+      expect(drift.most).toBeLessThan(0.02);
     }, 60_000);
   });
 
@@ -1669,6 +1709,62 @@ x\end{document}`;
       for (const row of overlayEnds(text, setting)) {
         const tex = at(row.last) - at(row.first);
         expect(Math.abs(row.x - tex), `at ${row.last}`).toBeLessThan(0.01);
+      }
+    }, 60_000);
+
+    const ordinary =
+      "Rewrote the office’s flow for first drafts, cutting five days to two. Every team now files its work, notes and figures in one place. To verify it, we ran the traffic of a typical quarter twice, found four defects, and fixed them all before the official launch in Tokyo.";
+    // Source Sans kerns a hyphen with the letter after it, which XeTeX sets in a finished line only.
+    const hyphened =
+      "Led the full-time, long-term and end-to-end rewrite of a real-time, multi-tenant pipeline for two part-time teams, and a six-year, cross-team review of all of it.";
+    for (const [font, kind, text] of [
+      [undefined, "ordinary sentences", ordinary],
+      ["roboto", "ordinary sentences", ordinary],
+      ["lato", "ordinary sentences", ordinary],
+      [undefined, "hyphened words", hyphened],
+      ["lato", "hyphened words", hyphened],
+    ] as const)
+      it(`sets every glyph of ${kind} where XeTeX did, justified, in ${font ?? "the template's own font"}`, async () => {
+        // The class justifies an entry's bullets, so a line's spaces share what its words leave:
+        // measured without XeTeX's kerns, or with one width for all, each word drifts. The
+        // apostrophe is a curled one, as in the test on the invented template.
+        const set = { ...defaultControls(pkg), ...(font === undefined ? {} : { font }) };
+        const own = generateFormat(pkg, set);
+        const resume = structuredClone(sample);
+        const section = resume.sections.find((each) => each.kind === "entries");
+        const entry = section?.kind === "entries" ? section.entries[0] : undefined;
+        if (!entry) throw new Error("the sample has no entry");
+        entry.bullets = [{ id: "kerned-0", text: [{ text }] }];
+        const dumped = session.dump(pkg.engine, own.name, own.preamble, own.files);
+        if (!dumped.ok) throw new Error(dumped.error);
+        const body = generateBody(pkg, resume, set);
+        const job = `overlay-awesome-${kind.slice(0, 5)}-${font ?? "own"}`;
+        const result = session.compile(pkg.engine, own.name, body.latex, { job, maxPasses: 3 });
+        if (!result.output) throw new Error(result.error);
+        const page = await drawPage(result.output, fonts, body.texts);
+        const { rows, page: lines, setting } = compare(page, "kerned-0.text", text);
+        expect(lines.length).toBeGreaterThan(1);
+        expect(rows).toEqual(lines);
+        const glyphs = page.glyphs.filter((glyph) => glyph.field === "kerned-0.text");
+        const drift = rowDrift(text, setting, glyphs);
+        expect(drift.glyphs).toBeGreaterThan(120);
+        expect(drift.most).toBeLessThan(0.02);
+      }, 60_000);
+
+    it("sets apart each space the browser would kern with a letter beside it, in Lato", async () => {
+      // Lato's file kerns r, v, w and y with a space, which the browser applies; TeX's spaces are
+      // glue. Set apart, such a space is shaped by itself (decision 0111).
+      const lato = await fonts.loadNative("Lato-Light.ttf");
+      if (!lato) throw new Error("the tree has no Lato");
+      const face = faceFor({ font: lato, size: 10 });
+      const params = { ...breakParams(BULLET_PARAGRAPH) };
+      const text = "Their manager saw on in";
+      for (const each of [params, undefined]) {
+        const [row] = layoutRows(text, face, each);
+        expect(row?.wordSpacingSp).toBe(0);
+        expect(row?.apart).toEqual(
+          [5, 13, 17].map((from) => ({ from, to: from + 1, wordSpacingSp: 0 })),
+        );
       }
     }, 60_000);
   });
@@ -1734,6 +1830,59 @@ x\end{document}`;
       const capitals = rowStarts(text, layoutRows(text, setting.face, setting.params, "upper"));
       expect(capitals, name).not.toEqual(lines);
     }
+  }, 60_000);
+
+  it("widens the space after a sentence only where the document does, in a cell too", async () => {
+    // A paragraph and a box TeX never breaks, under LaTeX's own spacing and \\frenchspacing, which
+    // the page says by the space factor of a period.
+    const text = "St. Marrow Bldg. Co. Ltd. Works: No. Four, Dept. Two. Then a sentence.";
+    for (const [job, spacing] of [
+      ["overlay-sentences", ""],
+      ["overlay-french", "\\frenchspacing"],
+    ] as const) {
+      const ids = ["line.text", "cell.text"];
+      const page = await article(
+        job,
+        "\\parindent=0pt",
+        `${spacing}\\rtfield{line.text}{${text}}\\par\\mbox{\\rtfield{cell.text}{${text}}}\\par`,
+        new Map(ids.map((id) => [id, text])),
+      );
+      for (const id of ids) {
+        const { setting } = compare(page, id, text);
+        expect(setting.params === undefined, id).toBe(id === "cell.text");
+        const glyphs = page.glyphs.filter((glyph) => glyph.field === id);
+        const drift = rowDrift(text, setting, glyphs);
+        expect(drift.glyphs, id).toBeGreaterThan(50);
+        expect(drift.most, `${job} ${id}`).toBeLessThan(0.02);
+      }
+    }
+  }, 60_000);
+
+  it("keeps a bullet the page sets on one line on one line, however full it is", async () => {
+    // Bullets a letter longer each, up to one that fills the line: the mark in the margin was taken
+    // for the start of the line of one within its distance of the line's end, which then opened
+    // broken in two (AltaCV's sample had such a bullet).
+    const base = "Dissertation on line breaking for mixed scripts, graded first class in";
+    const texts = new Map(
+      Array.from({ length: 16 }, (_, k) => [`full-${k}.text`, `${base} ${"i".repeat(k + 1)}`]),
+    );
+    const page = await article(
+      "overlay-full-line",
+      "\\hyphenpenalty=10000\\setlength\\textwidth{340pt}",
+      `\\begin{itemize}${[...texts].map(([id, text]) => `\\item \\rtfield{${id}}{${text}}`).join("")}\\end{itemize}`,
+      texts,
+    );
+    let within = 0;
+    for (const [id, text] of texts) {
+      const { rows, page: lines, layout } = compare(page, id, text);
+      if (lines.length > 1) continue;
+      expect(rows, text).toEqual(lines);
+      const [first] = parseParagraph(layout.paragraph ?? "")?.shape ?? [];
+      if (first !== undefined && layout.end - (layout.baseline[0] ?? 0) > first.width / PT)
+        within++;
+    }
+    // Some of them are what the case is about: longer than a line from the mark would hold.
+    expect(within).toBeGreaterThan(2);
   }, 60_000);
 
   it("breaks hanging, shaped, justified and ragged paragraphs where TeX did", async () => {

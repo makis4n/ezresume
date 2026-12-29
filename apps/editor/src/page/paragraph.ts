@@ -10,7 +10,14 @@
  */
 
 import { PARAGRAPH_MARKER } from "../templates/prelude";
-import { type BreakParams, type Glue, LATEX_PARAMS, type LineSpec } from "../tex/linebreak";
+import {
+  type BreakParams,
+  frenchSfCode,
+  type Glue,
+  LATEX_PARAMS,
+  type LineSpec,
+  type Spaces,
+} from "../tex/linebreak";
 
 /** The paragraph special's values, in scaled points where they are lengths. */
 export interface Paragraph {
@@ -38,6 +45,8 @@ export interface Paragraph {
    */
   spaceSkip: Glue;
   xspaceSkip: Glue;
+  /** The space factor code of a period: LaTeX's 3000, or 1000 under `\frenchspacing`. */
+  periodSf: number;
 }
 
 /** The keys of the special, in the order decision 0007 gives them and `prelude.ts` writes them. */
@@ -56,6 +65,7 @@ const KEYS = [
   "shape",
   "spaceskip",
   "xspaceskip",
+  "periodsf",
 ] as const;
 
 /** Scaled points in a point. */
@@ -188,12 +198,23 @@ export function parseParagraph(text: string): Paragraph | undefined {
     inner: inner === "1" ? true : inner === "0" ? false : undefined,
     spaceSkip: glue(value("spaceskip")),
     xspaceSkip: glue(value("xspaceskip")),
+    periodSf: integer(value("periodsf")),
   };
   const lines = integer(value("parshape"));
   // `\parshape` counts the lines `shape` spells out, so the two must agree.
   if (lines === undefined || paragraph.shape?.length !== Math.max(0, lines)) return undefined;
   for (const field of Object.values(paragraph)) if (field === undefined) return undefined;
   return paragraph as Paragraph;
+}
+
+/**
+ * What a paragraph's spaces are set by besides their font: its `\spaceskip` and `\xspaceskip`, and
+ * the space factors of `\frenchspacing` where its period has them. A field TeX never breaks has
+ * them too.
+ */
+export function spacesOf(paragraph: Paragraph): Spaces {
+  const { spaceSkip, xspaceSkip, periodSf } = paragraph;
+  return { spaceSkip, xspaceSkip, ...(periodSf === 1000 ? { sfCode: frenchSfCode } : {}) };
 }
 
 /** `count` copies of a line. */

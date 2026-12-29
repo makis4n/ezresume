@@ -6,6 +6,7 @@ import {
   type Paragraph,
   paragraphId,
   parseParagraph,
+  spacesOf,
   startingAt,
 } from "./paragraph";
 
@@ -16,7 +17,7 @@ const BULLET =
   "rt:p:fennel-1.text:hsize=542.02501pt;leftskip=0.0pt;rightskip=0.0pt plus 1.0fil;" +
   "parfillskip=0.0pt plus 1.0fil;pretolerance=100;tolerance=200;emergencystretch=0.0pt;" +
   "hangindent=0.0pt;hangafter=1;parshape=1;inner=0;shape=34.93008pt,507.09492pt;" +
-  "spaceskip=0.0pt;xspaceskip=0.0pt";
+  "spaceskip=0.0pt;xspaceskip=0.0pt;periodsf=3000";
 
 /** The bullet's special with some values replaced, in decision 0007's order. */
 function special(values: Record<string, string>, id = "fennel-1.text"): string {
@@ -48,7 +49,18 @@ describe("parseParagraph", () => {
       inner: false,
       spaceSkip: ZERO_GLUE,
       xspaceSkip: ZERO_GLUE,
+      periodSf: 3000,
     });
+  });
+
+  it("reads whether a sentence's end widens the space after it", () => {
+    const spaces = (periodsf: string) => spacesOf(parsed({ periodsf }));
+    expect(spaces("3000")).toEqual({ spaceSkip: ZERO_GLUE, xspaceSkip: ZERO_GLUE });
+    // \frenchspacing, under which only a capital's or a closing quote's code is not 1000.
+    const { sfCode } = spaces("1000");
+    expect([".", ":", ",", "a", "A", ")"].map((char) => sfCode?.(char))).toEqual([
+      1000, 1000, 1000, 1000, 999, 0,
+    ]);
   });
 
   it("reads the glue ragged2e sets between words, and after a sentence", () => {
@@ -142,6 +154,8 @@ describe("parseParagraph", () => {
       special({ spaceskip: "3.0" }),
       // The keys before item 9's review added \spaceskip and \xspaceskip.
       BULLET.replace(";spaceskip=0.0pt;xspaceskip=0.0pt", ""),
+      // And those before decision 0111 added \sfcode of a period.
+      BULLET.replace(";periodsf=3000", ""),
       // Past \maxdimen or TeX's largest integer, which \the never prints: a length the breaker
       // would take for infinite.
       special({ hsize: `${"9".repeat(400)}.0pt` }),

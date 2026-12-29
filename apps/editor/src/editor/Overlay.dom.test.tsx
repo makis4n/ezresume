@@ -5,7 +5,7 @@ import type { RichText } from "@resume-tools/resume-model";
 import type { Editor } from "@tiptap/core";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DrawnPage, FieldLayout } from "../page/draw";
 import type { PageFont } from "../page/fonts";
 import { curated } from "../templates/curated";
@@ -44,23 +44,24 @@ const SPECIAL =
   `rt:p:${ID}:hsize=542.02501pt;leftskip=0.0pt;rightskip=0.0pt plus 1.0fil;` +
   "parfillskip=0.0pt plus 1.0fil;pretolerance=100;tolerance=200;emergencystretch=0.0pt;" +
   "hangindent=0.0pt;hangafter=1;parshape=1;inner=0;shape=34.93008pt,507.09492pt;" +
-  "spaceskip=0.0pt;xspaceskip=0.0pt";
+  "spaceskip=0.0pt;xspaceskip=0.0pt;periodsf=3000";
 
 /**
  * A page that sets the field's text of `document` in `font`, every glyph of it, in the case the
  * page folds it to when `folded` is given.
  */
-function shownIn(font: PageFont, document: Document, folded?: Fold): Shown {
-  const field = fieldsOf(document.resume).get(ID);
-  const runs = field?.kind === "rich" ? field.get(document.resume) : [];
-  const text = runs.map((run) => run.text).join("");
+function shownIn(font: PageFont, document: Document, folded?: Fold, id = ID): Shown {
+  const field = fieldsOf(document.resume).get(id);
+  const held = field?.kind === "rich" || field?.kind === "text" ? field.get(document.resume) : [];
+  const text = typeof held === "string" ? held : (held ?? []).map((run) => run.text).join("");
   const layout: FieldLayout = {
-    paragraph: SPECIAL,
+    paragraph: SPECIAL.replace(ID, id),
     fonts: [{ font, size: 10, glyphs: text.length, letters: text.length }],
     font,
     size: 10,
     x: 72,
     y: 100,
+    end: 72,
     secondLine: undefined,
     baseline: [72],
     ...(folded === undefined ? {} : { folded }),
@@ -68,11 +69,11 @@ function shownIn(font: PageFont, document: Document, folded?: Fold): Shown {
   const page: DrawnPage = {
     svg: "",
     size: { width: 612, height: 792 },
-    fields: new Map([[ID, { id: ID, glyphs: [], layout }]]),
+    fields: new Map([[id, { id, glyphs: [], layout }]]),
     locked: new Map(),
     glyphs: [...text].map((_, offset) => ({
       ...{ x: 72 + 5 * offset, y: 100, left: 0, top: 0, right: 0, bottom: 0 },
-      ...{ font: font.name, size: 10, field: ID, offset },
+      ...{ font: font.name, size: 10, field: id, offset },
     })),
     pageCount: 1,
     unmatched: 0,
@@ -122,22 +123,44 @@ describe("a rich field open in its editor", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
   });
 
-  function show(document: Document, shown: Shown) {
+  function show(document: Document, shown: Shown, field = ID, offset = 4, page = host) {
     act(() =>
       root.render(
         <Overlay
-          field={ID}
-          offset={4}
+          field={field}
+          offset={offset}
           document={document}
           shown={shown}
-          page={host}
+          page={page}
           onCommand={(command) => commands.push(command)}
           onClose={() => closed++}
         />,
       ),
     );
+  }
+
+  /** A page with an SVG at a pixel a point, which plain rows are placed by: jsdom lays none out. */
+  function laidOut(): HTMLElement {
+    const page = window.document.createElement("div");
+    const svg = window.document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    Object.assign(svg, { getScreenCTM: () => ({ a: 1 }) });
+    page.append(svg);
+    vi.stubGlobal(
+      "DOMPoint",
+      class {
+        constructor(
+          readonly x: number,
+          readonly y: number,
+        ) {}
+        matrixTransform() {
+          return this;
+        }
+      },
+    );
+    return page;
   }
 
   /** The editor's element, once its web font has registered and it has mounted. */
@@ -156,6 +179,66 @@ describe("a rich field open in its editor", () => {
       editor.view.dispatch(editor.state.tr.insertText(text, editor.state.doc.content.size - 1));
     });
   }
+
+  it("keeps a plain field's caret and text across a space set apart from its row's others", async () => {
+    // After a sentence TeX sets a wider space (decision 0111), an element of its own in the row.
+    const id = "fennel.title";
+    const text = "Shipped it. Then led it.";
+    const edited = apply(document0, { type: "text", field: id, text });
+    const page = laidOut();
+    show(edited, shownIn(roman, edited, undefined, id), id, 14, page);
+    for (let tries = 0; tries < 50 && !host.querySelector(".overlay span"); tries++)
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    const box = host.querySelector(".overlay") as HTMLElement;
+    const apart = [...box.querySelectorAll("span")];
+    expect(apart.map((each) => each.textContent)).toEqual([" "]);
+    expect(Number.parseFloat(apart[0]?.style.wordSpacing ?? "")).toBeGreaterThan(0);
+    expect(box.textContent).toBe(text);
+    // The caret is where the click landed, past the space, in the text after it.
+    const selection = window.document.getSelection() as Selection;
+    const caret = () => {
+      const before = window.document.createRange();
+      before.setStart(box, 0);
+      before.setEnd(selection.focusNode as Node, selection.focusOffset);
+      return before.toString().length;
+    };
+    expect(caret()).toBe(14);
+    // What the browser types into any of the row's parts comes back whole, the caret after it.
+    const last = box.querySelector("span")?.nextSibling as Text;
+    last.insertData(0, "x");
+    selection.collapse(last, 1);
+    act(() => {
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+    });
+    expect(commands.at(-1)).toEqual({ type: "text", field: id, text: "Shipped it. xThen led it." });
+    expect(box.textContent).toBe("Shipped it. xThen led it.");
+    expect(caret()).toBe(13);
+  });
+
+  it("keeps what is selected in a plain field when a page brings it another font", async () => {
+    // The first € of a field brings TS1, and with it a new stack of families for the rows.
+    const id = "fennel.title";
+    const text = "Raised 5 pounds a day.";
+    const edited = apply(document0, { type: "text", field: id, text });
+    const page = laidOut();
+    show(edited, shownIn(roman, edited, undefined, id), id, 3, page);
+    for (let tries = 0; tries < 50 && !host.querySelector(".overlay")?.textContent; tries++)
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    const box = host.querySelector(".overlay") as HTMLElement;
+    const line = box.firstChild?.firstChild as Text;
+    const selection = window.document.getSelection() as Selection;
+    selection.setBaseAndExtent(line, 15, line, 9);
+    expect(selection.toString()).toBe("pounds");
+    const next = shownIn(roman, edited, undefined, id);
+    next.page.fields
+      .get(id)
+      ?.layout?.fonts.push({ font: fontOf("ts1-lmr10", "cmr10"), size: 10, glyphs: 1, letters: 0 });
+    show(edited, next, id, 3, page);
+    expect(box.style.fontFamily).toContain("rt-ts1-lmr10");
+    expect(box.firstChild?.firstChild).not.toBe(line);
+    expect(selection.toString()).toBe("pounds");
+    expect([selection.anchorOffset, selection.focusOffset]).toEqual([15, 9]);
+  });
 
   it("keeps its editor and its text when a page brings a letter font it has not had", async () => {
     show(document0, shownIn(roman, document0));
@@ -183,6 +266,18 @@ describe("a rich field open in its editor", () => {
       runs: [{ ...typed[0], text: `${typed[0]?.text}!` }],
     });
     expect(closed).toBe(0);
+  });
+
+  it("draws what the letter font lacks in the field's other fonts, before the browser's serif", async () => {
+    const shown = shownIn(roman, document0);
+    const layout = shown.page.fields.get(ID)?.layout as FieldLayout;
+    layout.fonts.push({ font: fontOf("ts1-lmr10", "cmr10"), size: 10, glyphs: 1, letters: 0 });
+    show(document0, shown);
+    await mounted();
+    // As the page takes € from TS1 (decision 0111).
+    expect(host.querySelector("style")?.textContent).toContain(
+      'font-family: "rt-cmr10", "rt-ts1-lmr10", serif;',
+    );
   });
 
   it("shows a field the page sets in capitals in capitals, measured so, and keeps its runs' case", async () => {
