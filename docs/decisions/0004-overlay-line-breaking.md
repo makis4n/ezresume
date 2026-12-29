@@ -1,6 +1,8 @@
 # 0004. The overlay breaks lines the way TeX does
 
-Date: 2026-09-17 · Status: proposed
+Date: 2026-09-17 · Status: proposed; amended by 0111: the web fonts carry TeX's kerns and ligatures,
+a row's spaces are not all of one width, companion fonts are drawn as themselves, and a full line's
+start is not taken from a bullet's mark
 
 ## Context
 

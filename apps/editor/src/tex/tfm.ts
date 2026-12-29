@@ -246,6 +246,23 @@ function ligKernFor(tfm: Tfm, left: number, right: number): LigKern | undefined 
   }
 }
 
+/**
+ * A character's ligature and kern program: the instruction that applies before each character it
+ * names, the first of them where it names one twice, as TeX takes it (`ligKernFor`).
+ */
+export function ligKernProgram(tfm: Tfm, left: number): ReadonlyMap<number, LigKern> {
+  const program = new Map<number, LigKern>();
+  let i = ligKernStart(tfm, left);
+  while (i >= 0) {
+    const ins = tfm.ligKern[i];
+    if (!ins) break;
+    if (ins.skip <= 128 && !program.has(ins.next)) program.set(ins.next, ins);
+    if (ins.skip >= 128) break;
+    i += ins.skip + 1;
+  }
+  return program;
+}
+
 export interface LigKernResult {
   /** Character codes after ligature substitution. */
   codes: number[];

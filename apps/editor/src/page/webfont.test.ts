@@ -8,6 +8,7 @@ import { type FontOutlines, glyphOf, glyphTable, glyphText } from "../tex/glyphs
 import { parseTfm } from "../tex/tfm";
 import { parseType1 } from "../tex/type1";
 import { FontLibrary, type NativePageFont, type PageFont } from "./fonts";
+import { kernsOfFile } from "./layouttables";
 import { parseNativeFont } from "./native";
 import { TexLiveIndex } from "./texlive";
 import {
@@ -45,6 +46,20 @@ function glyphFor(font: Font, char: string) {
   return glyph;
 }
 
+/** The ligatures of a font's `liga` feature, which opentype.js reads and its types leave out. */
+function ligaturesOf(font: Font): { sub: number[]; by: number }[] {
+  const { substitution } = font as unknown as {
+    substitution: {
+      getLigatures: (
+        tag: string,
+        script: string,
+        language: string,
+      ) => ReturnType<typeof ligaturesOf>;
+    };
+  };
+  return substitution.getLigatures("liga", "DFLT", "dflt");
+}
+
 describe("buildWebFont on cmr10", () => {
   const page = cmr10();
   const outlines = page.outlines as FontOutlines;
@@ -64,8 +79,36 @@ describe("buildWebFont on cmr10", () => {
     });
     expect(font.getEnglishName("fontFamily")).toBe(webFontFamily("cmr10"));
     expect(webFontFamily("cmr10")).toBe("rt-cmr10");
-    // No layout features: the breaker already set the ligatures and kerns it needs.
-    for (const table of ["gsub", "gpos", "kern"]) expect(font.tables[table], table).toBeUndefined();
+  });
+
+  it("has the ligatures and kerns of its TFM, as the features a browser applies unasked", () => {
+    // Decision 0111: the browser sets a row as the breaker, which runs TeX's program, measured it.
+    const at = (char: string) => font.charToGlyphIndex(char);
+    const ligatures = ligaturesOf(font);
+    const made = (text: string) =>
+      ligatures.find(({ sub }) => sub.join() === [...text].map(at).join())?.by;
+    // cmr10's ff, fi and ffi are its codes 11, 12 and 14, and its em dash 124.
+    for (const [text, code] of [
+      ["ff", 11],
+      ["fi", 12],
+      ["ffi", 14],
+      ["---", 124],
+    ] as const) {
+      const glyph = font.glyphs.get(made(text) ?? 0);
+      expect(glyph?.name, text).toBe(`code${code}.${text.charCodeAt(0)}`);
+      expect(glyph?.advanceWidth, text).toBe(Math.round(glyphOf(outlines, code)?.w ?? NaN));
+    }
+    const kern = kernsOfFile(new Uint8Array(webFontOf(page)));
+    expect(kern(at("A"), at("V"))).toBe(-111);
+    expect(kern(at("o"), at("c"))).toBe(28);
+    expect(kern(at("n"), at("n"))).toBe(0);
+  });
+
+  it("does not join a mark and a backquote, which the page keeps apart as typed", () => {
+    const ligatures = ligaturesOf(font);
+    const marks = [font.charToGlyphIndex("?"), font.charToGlyphIndex("!")];
+    expect(ligatures.length).toBeGreaterThan(0);
+    expect(ligatures.filter(({ sub }) => marks.includes(sub[0] ?? 0))).toEqual([]);
   });
 
   it("has .notdef, then a glyph for each code with an outline, with its advance and shape", () => {
@@ -73,8 +116,9 @@ describe("buildWebFont on cmr10", () => {
       (name, code) => name !== ".notdef" && glyphOf(outlines, code) !== undefined,
     );
     expect(font.glyphs.get(0)?.name).toBe(".notdef");
-    // Every drawn code, and the no-break space, which no code of cmr10 is typed as.
-    expect(font.glyphs.length).toBe(1 + drawn.length + 1);
+    // Every drawn code, a copy for each ligature, and the no-break space, which no code of cmr10 is
+    // typed as.
+    expect(font.glyphs.length).toBe(1 + drawn.length + ligaturesOf(font).length + 1);
     for (const name of ["a", "fi", "Omega", "endash", "quotedblleft"]) {
       const code = codeOf(name);
       const outline = outlines.glyphs[name];
@@ -298,6 +342,20 @@ describe.skipIf(!engineAvailable())("webFontOf over TeX Live", () => {
     readFileSync(join(ENGINE_DIR, "files", path)),
   );
 
+  it("sets a ligature as far from the letter before it as TeX does, by its first character", async () => {
+    // Charter's T kerns with a hyphen, and not with a dash: TeX sets T-- with the first, since it
+    // reads the hyphen before it joins the two, and T– with the second.
+    const page = (await fonts.load("bchr8t")) as PageFont;
+    const bytes = webFontOf(page);
+    const font = parse(bytes);
+    const kern = kernsOfFile(new Uint8Array(bytes));
+    const [t, hyphen, dash] = ["T", "-", "–"].map((char) => font.charToGlyphIndex(char));
+    const joined = ligaturesOf(font).find(({ sub }) => sub.join() === `${hyphen},${hyphen}`)?.by;
+    expect(kern(t ?? 0, hyphen ?? 0)).toBeLessThan(-100);
+    expect(kern(t ?? 0, joined ?? 0)).toBe(kern(t ?? 0, hyphen ?? 0));
+    expect(kern(t ?? 0, dash ?? 0)).toBe(0);
+  });
+
   it("builds Latin Modern in T1, its space from its TFM, and Times, a virtual font", async () => {
     for (const [name, sample] of [
       ["ec-lmr10", "Ran a café pilot – €3 won’t"],
@@ -317,7 +375,9 @@ describe.skipIf(!engineAvailable())("webFontOf over TeX Live", () => {
       // T1 has no space glyph, so the space is the TFM's: 3.33333 pt at 10 pt, and Times's 0.25 em.
       expect(glyphFor(font, " ").name, name).toBe("space");
       expect(glyphFor(font, " ").advanceWidth, name).toBe(name === "ptmr8t" ? 250 : 333);
-      for (const char of "é–’") expect(codes.has(char), `${name} ${char}`).toBe(true);
+      for (const char of "éÐĐ–’") expect(codes.has(char), `${name} ${char}`).toBe(true);
+      // LaTeX sets Đ with the glyph T1's fonts name Eth, as it sets Ð.
+      expect(font.charToGlyphIndex("Đ"), name).toBe(font.charToGlyphIndex("Ð"));
     }
   });
 });

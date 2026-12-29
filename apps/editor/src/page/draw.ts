@@ -150,6 +150,11 @@ export interface FieldLayout {
   x: number;
   y: number;
   /**
+   * Where the field's first line ends on the page: the right edge of its last glyph there, in TeX
+   * points. The line is at least as wide as from where it starts to here.
+   */
+  end: number;
+  /**
    * Where the field's second line starts on the page: the x of its first glyph there, in TeX
    * points; undefined when the page shows the field on one line. A paragraph's lines after its
    * first start at its left edge and their indent, so this says where its first line starts too.
@@ -744,6 +749,7 @@ function layoutsOf(
       ...(primary.features === undefined ? {} : { features: primary.features }),
       x: INCH + at.h * pt,
       y: INCH + at.v * pt,
+      end: firstLineEnd(page, field, at.v, primary.size / 2 / pt, pt),
       secondLine: secondLineOf(page, field, at.v, primary.size / 2 / pt, pt),
       baseline: sorted(baselineOf.get(id)),
     });
@@ -849,6 +855,26 @@ class Baselines {
     this.steps.set(step, baseline);
     return baseline;
   }
+}
+
+/**
+ * Where a field's first line ends, in TeX points: the furthest right edge of its glyphs within
+ * `gap` DVI units of its first glyph's `v`. A native run's glyph ends where the next one starts,
+ * and its last where the run does.
+ */
+function firstLineEnd(page: DviPage, field: Field, v: number, gap: number, pt: number): number {
+  let end = Number.NEGATIVE_INFINITY;
+  for (const glyph of field.glyphs) {
+    const item = page.items[glyph.item];
+    const at = originOf(item, glyph.glyph);
+    if (at === undefined || Math.abs(at.v - v) > gap) continue;
+    let right = at.h;
+    if (item?.kind === "glyph") right = item.h + item.width;
+    else if (item?.kind === "native")
+      right = item.h + (item.glyphs[(glyph.glyph ?? 0) + 1]?.x ?? item.width);
+    end = Math.max(end, right);
+  }
+  return INCH + end * pt;
 }
 
 /**

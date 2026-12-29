@@ -1,6 +1,7 @@
 # 0014. XeTeX templates
 
-Date: 2026-09-25 · Status: accepted
+Date: 2026-09-25 · Status: accepted; amended by 0111: the overlay sets a native font's kerns and
+ligatures, and its breaker counts them
 
 ## Context
 

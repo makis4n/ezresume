@@ -28,7 +28,7 @@ import type { RichText } from "@resume-tools/resume-model";
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import {
   type Editor,
   EditorContent,
@@ -42,12 +42,15 @@ import type { Fold } from "../tex/fields";
 import type { Command } from "./document";
 import { docToRuns, linePositions, RICH_SCHEMA, runsToDoc, TEXT_START, type Variant } from "./rich";
 
-/** A line of the field as TeX sets it: the offsets of its text, and the glue it adds per space. */
+/**
+ * A line of the field as TeX sets it (`Row` in `Overlay.tsx`): the offsets of its text, the glue
+ * TeX adds to most of its spaces, in scaled points, and the spaces it sets apart from those.
+ */
 export interface RichRow {
   from: number;
   to: number;
-  /** What TeX sets each space on the line wider (or, below zero, narrower) by, in scaled points. */
   wordSpacingSp: number;
+  apart?: { from: number; to: number; wordSpacingSp: number }[];
 }
 
 /** Where the field is set in the page's container, and how big, as `Overlay.tsx` measures it. */
@@ -188,14 +191,53 @@ function breaksOf(doc: ProseMirrorNode, layout: Layout): Breaks {
       key: `break ${indent}`,
     });
   });
-  for (const line of lines) {
-    const spacing = frame ? line.wordSpacingSp * frame.pxPerSp : 0;
-    if (spacing !== 0 && line.to > line.from)
-      decorations.push(
-        Decoration.inline(line.from, line.to, { style: `word-spacing: ${spacing}px` }),
-      );
-  }
+  // Side by side and never one in another, so that each stretch of text has one word spacing.
+  const space = (from: number, to: number, wordSpacingSp: number) => {
+    const spacing = frame ? wordSpacingSp * frame.pxPerSp : 0;
+    if (spacing !== 0 && to > from)
+      decorations.push(Decoration.inline(from, to, { style: `word-spacing: ${spacing}px` }));
+  };
+  // A space set apart is shaped by itself, so that no letter beside it is kerned with it.
+  const apart = (from: number, to: number, wordSpacingSp: number) => {
+    const spacing = frame ? wordSpacingSp * frame.pxPerSp : 0;
+    const style = `word-spacing: ${spacing}px; unicode-bidi: isolate`;
+    if (to > from) decorations.push(Decoration.inline(from, to, { style }));
+  };
+  lines.forEach((line, i) => {
+    let at = line.from;
+    // The spaces' offsets are the text's, and the line's its positions in the document.
+    const shift = line.from - (rows[i]?.from ?? 0);
+    for (const each of line.apart ?? []) {
+      space(at, each.from + shift, line.wordSpacingSp);
+      apart(each.from + shift, each.to + shift, each.wordSpacingSp);
+      at = each.to + shift;
+    }
+    space(at, line.to, line.wordSpacingSp);
+  });
   return { rows, decorations: DecorationSet.create(doc, decorations) };
+}
+
+/**
+ * Put the browser's selection back in the text after the editor drew the lines anew, when that
+ * took it out. Where a stretch of text gets a word spacing it had not, or a line now breaks inside
+ * it, ProseMirror moves the text's node into a new element, and a browser takes the selection out
+ * of a node that is moved, to beside it. ProseMirror compares the two places, finds them the same
+ * and leaves it there; but Chrome types the next letter at the text's start and not its end, so
+ * that what the user typed at the end of a line went in before the line's last words.
+ */
+function keepInText(view: EditorView) {
+  if (view.composing || !view.hasFocus()) return;
+  const selection = view.dom.ownerDocument.getSelection();
+  const { anchorNode, focusNode } = selection ?? {};
+  if (!selection || !anchorNode || !focusNode) return;
+  if (anchorNode instanceof Text && focusNode instanceof Text) return;
+  // As ProseMirror places them: in what is before each, and at the field's start what is after.
+  const placeOf = (position: number) => view.domAtPos(position, position > TEXT_START ? -1 : 1);
+  const { anchor, head } = view.state.selection;
+  const from = placeOf(anchor);
+  const to = placeOf(head);
+  if (!(from.node instanceof Text && to.node instanceof Text)) return;
+  selection.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
 }
 
 /**
@@ -211,6 +253,11 @@ export function lineBreaks(layout: () => Layout): Plugin<Breaks> {
         tr.docChanged || tr.getMeta(BREAKS) ? breaksOf(state.doc, layout()) : breaks,
     },
     props: { decorations: (state) => BREAKS.getState(state)?.decorations },
+    view: () => ({
+      update: (view, before) => {
+        if (BREAKS.getState(view.state) !== BREAKS.getState(before)) keepInText(view);
+      },
+    }),
   });
 }
 
@@ -308,7 +355,8 @@ function styleFor(
     `${at} strong { font-weight: normal; ${font("bold")} }`,
     `${at} em { font-style: normal; ${font("italic")} }`,
     `${at} strong em, ${at} em strong { ${font("boldItalic")} }`,
-    `${at} .ProseMirror a { color: inherit; text-decoration: underline #0a7; }`,
+    // Shaped by itself: hyperref's specials end TeX's kerns and ligatures at a link's edges.
+    `${at} .ProseMirror a { color: inherit; text-decoration: underline #0a7; unicode-bidi: isolate; }`,
     `${at} img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important; }`,
     `${at} .ProseMirror-hideselection *::selection { background: transparent; }`,
     `${at} .ProseMirror-hideselection { caret-color: transparent; }`,
@@ -324,8 +372,9 @@ const OVERLAY_STYLE = {
   border: 0,
   fontWeight: "normal",
   fontStyle: "normal",
-  fontKerning: "none",
-  fontVariantLigatures: "none",
+  // As TeX sets them, from the font's own tables (decision 0111).
+  fontKerning: "normal",
+  fontVariantLigatures: "common-ligatures",
   fontSynthesis: "none",
   letterSpacing: 0,
   textTransform: "none",

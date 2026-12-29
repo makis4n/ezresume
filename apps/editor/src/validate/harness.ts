@@ -158,6 +158,7 @@ const PARAGRAPH_KEYS = [
   "shape",
   "spaceskip",
   "xspaceskip",
+  "periodsf",
 ];
 
 /**

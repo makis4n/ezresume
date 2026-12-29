@@ -32,6 +32,11 @@ const frame: RichFrame = {
   key: "",
 };
 
+/** What ProseMirror keeps of an inline decoration's attributes, which its types leave out. */
+interface Inline {
+  type: { attrs: { style: string } };
+}
+
 /** The decorations a state draws, as ranges, the widgets' sides and keys, and the rows. */
 function drawn(state: EditorState) {
   const breaks = BREAKS.getState(state);
@@ -67,6 +72,27 @@ describe("TeX's lines as decorations", () => {
         { widget: 19, side: -1, key: "break 20" },
       ],
     });
+  });
+
+  it("sets a space TeX sets apart by itself, side by side with the rest of its line", () => {
+    // As after a sentence (decision 0111): the space at offset 7, and one on the second line.
+    const rows: RichRow[] = [
+      { from: 0, to: 18, wordSpacingSp: PT, apart: [{ from: 7, to: 8, wordSpacingSp: 3 * PT }] },
+      { from: 18, to: 35, wordSpacingSp: 0, apart: [{ from: 21, to: 22, wordSpacingSp: 2 * PT }] },
+    ];
+    const layout: Layout = { rowsFor: () => rows, frame };
+    const state = EditorState.create({ schema, doc, plugins: [lineBreaks(() => layout)] });
+    const styles = (BREAKS.getState(state)?.decorations.find() ?? [])
+      .filter(({ from, to }) => from !== to)
+      .map((each) => [each.from, each.to, (each as unknown as Inline).type.attrs.style])
+      .sort(([a], [b]) => Number(a) - Number(b));
+    // A position in the document is one past its offset in the text.
+    expect(styles).toEqual([
+      [1, 8, "word-spacing: 1px"],
+      [8, 9, "word-spacing: 3px; unicode-bidi: isolate"],
+      [9, 19, "word-spacing: 1px"],
+      [22, 23, "word-spacing: 2px; unicode-bidi: isolate"],
+    ]);
   });
 
   it("draws the lines again when the document changes, or when the layout does", () => {

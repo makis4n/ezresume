@@ -17,7 +17,7 @@
 
 import { INVISIBLE } from "./fields";
 import { runBreaks, runBreaksWithin } from "./runs";
-import type { LigKernResult, ScaledMetrics, Tfm } from "./tfm";
+import type { ScaledMetrics, Tfm } from "./tfm";
 import { applyLigKern } from "./tfm";
 
 export interface Glue {
@@ -51,6 +51,12 @@ export type Node =
       /** True when inserted by hyphenation: only the second pass may break here. */
       hyphenation: boolean;
       offset: number;
+      /**
+       * The kern after the hyphen on a line not broken here, in scaled points, where only the
+       * finished line has it (`Face.kernsPastHyphens`): the breaks are chosen without it, and the
+       * line's spaces are set with it.
+       */
+      packed?: number;
     }
   /**
    * A `\special`, which sets nothing, as hyperref's at each end of a link: TeX may break at glue
@@ -454,16 +460,19 @@ const EX_HYPHEN_PENALTY = 50;
  */
 export type FontSpace = Pick<ScaledMetrics, "space" | "stretch" | "shrink" | "extraSpace">;
 
-/** A TeX font's ligature and kern program, and its kerns scaled to the size it is used at. */
-export interface LigKernProgram {
-  tfm: Tfm;
-  kerns: Int32Array;
+/** A run of a face's codes as its font sets them (`Face.shape`). */
+export interface Shaped {
+  /** The codes set, a ligature's in place of those it joins. */
+  codes: number[];
+  /** For each of them, the index of the first code given it came from. */
+  source: number[];
+  /** The kern after each, in scaled points; 0 for none. */
+  kernAfter: number[];
 }
 
 /**
  * A font as the paragraph builder needs it, at the size a field is set in: a TeX font, whose
- * codes are its characters and which has a ligature and kern program, or a native font, whose
- * codes are its glyphs and which has neither (decision 0014).
+ * codes are its characters, or a native font, whose codes are its glyphs (decision 0014).
  */
 export interface Face {
   /** The font's code for a character of the text, or undefined if it has none. */
@@ -485,10 +494,22 @@ export interface Face {
   /** The code of the font's `\hyphenchar`, after which TeX may break a word; 45 in a text font. */
   hyphenChar: number;
   /**
-   * A TeX font's ligature and kern program, which `paragraphNodes` runs over each run of the
-   * face's characters; a face without one sets each character as a box of its own, with no kern.
+   * The ligatures and kerns the font sets a run of its codes with, which `paragraphNodes` asks for
+   * over each run of the face's characters: a TeX font's by the program of its TFM, a native font's
+   * as XeTeX's shaping sets them (decision 0111). A face without it sets each character as a box of
+   * its own, with no kern.
    */
-  ligKern?: LigKernProgram;
+  shape?: (codes: number[]) => Shaped | undefined;
+  /**
+   * Whether a kern after a hyphen is set only once a line is made, as in a native font: XeTeX
+   * shapes what a hyphen parts by itself while it looks for breaks, and joins it again in a line.
+   */
+  kernsPastHyphens?: boolean;
+  /**
+   * Whether a browser kerns a space of the font's with the code before or after it, which TeX,
+   * whose spaces are glue, never does: true for some letters of a native font, as Lato's.
+   */
+  kernsSpace?: (before: number | undefined, after: number | undefined) => boolean;
   /**
    * The width, in scaled points, of a character this font has no code for but another font of
    * the field sets, as LaTeX sets `€`, `×` or `°` from TS1 in a T1 paragraph; undefined when none
@@ -522,7 +543,10 @@ export function tfmFace(
     slant: tfm.params[1] ?? 0,
     spaceGlue: () => metrics,
     hyphenChar,
-    ligKern: { tfm, kerns: metrics.kerns },
+    shape: (codes) => {
+      const { kernAfter, ...set } = applyLigKern(tfm, codes);
+      return { ...set, kernAfter: kernAfter.map((at) => (at < 0 ? 0 : (metrics.kerns[at] ?? 0))) };
+    },
   };
 }
 
@@ -538,6 +562,12 @@ export interface TextOptions {
   /** `\xspaceskip`, which sets the glue after a sentence in place of the font's when not zero. */
   xspaceSkip?: Glue;
 }
+
+/** What the glue between words is built from besides the font's own. */
+export type Spaces = Pick<TextOptions, "sfCode" | "spaceSkip" | "xspaceSkip">;
+
+/** The space factor codes `\frenchspacing` leaves: LaTeX's, with no punctuation's raised. */
+export const frenchSfCode = (ch: string): number => Math.min(1000, latexSfCode(ch));
 
 /** LaTeX's space factor codes: uppercase 999, sentence-ending punctuation raised, some zero. */
 export function latexSfCode(ch: string): number {
@@ -686,17 +716,17 @@ export function paragraphNodes(text: string, face: Face, options: TextOptions = 
 
 /**
  * Build the node list for a paragraph of runs as the generator writes them and TeX sets them:
- * characters become boxes after their run's font's ligature and kern program, a run of spaces
- * becomes one glue sized by the space factor (or `\spaceskip` and `\xspaceskip`), a no-break space
- * a penalty of 10000 and a normal space, and an explicit hyphen gets a discretionary after it. A
- * character the run's font lacks is a box of another of the field's fonts when one has it
- * (`Face.fallbackWidth`), and is dropped otherwise, as TeX drops a missing character. Leading
- * spaces are dropped, and so is a trailing one, as TeX drops it at `\par`. A font without a
- * ligature and kern program, a native font's, sets each character as a box of its own. A run of
- * characters with no space longer than the generator lets one be has a penalty of 0 where the
- * generator writes its break opportunity, `\allowbreak`, which ends the font's ligatures and kerns
- * there as TeX does, and the accents past `MAX_MARKS` on one letter, which the generator leaves
- * out, set nothing (`runBreaks`, over the runs' texts joined, as the generator reads them).
+ * characters become boxes after their run's font's ligatures and kerns (`Face.shape`), a run of
+ * spaces becomes one glue sized by the space factor (or `\spaceskip` and `\xspaceskip`), a
+ * no-break space a penalty of 10000 and a normal space, and an explicit hyphen gets a
+ * discretionary after it. A character the run's font lacks is a box of another of the field's
+ * fonts when one has it (`Face.fallbackWidth`), and is dropped otherwise, as TeX drops a missing
+ * character. Leading spaces are dropped, and so is a trailing one, as TeX drops it at `\par`. A
+ * run of characters with no space longer than the generator lets one be has a penalty of 0 where
+ * the generator writes its break opportunity, `\allowbreak`, which ends the font's ligatures and
+ * kerns there as TeX does, and the accents past `MAX_MARKS` on one letter, which the generator
+ * leaves out, set nothing (`runBreaks`, over the runs' texts joined, as the generator reads
+ * them).
  *
  * Each run is set in its own face, and ligatures and kerns never cross from one run into the
  * next, as they never cross a font change in TeX. A space's glue is its run's font's, since TeX
@@ -764,7 +794,7 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
       let codes: number[] = [];
       let sources: number[] = [];
       const setRun = (end: number) => {
-        const lig = face.ligKern ? applyLigKern(face.ligKern.tfm, codes) : unchanged(codes);
+        const lig = face.shape?.(codes) ?? unchanged(codes);
         lig.codes.forEach((code, k) => {
           const first = sources[lig.source[k] as number] as number;
           const next = lig.source[k + 1];
@@ -782,8 +812,16 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
             const c = chars[s];
             if (c?.kind === "char") spaceFactor = nextSpaceFactor(spaceFactor, sfCode(c.ch));
           }
+          const kern = k < lig.codes.length - 1 ? (lig.kernAfter[k] ?? 0) : 0;
+          const packed = code === face.hyphenChar && face.kernsPastHyphens === true ? kern : 0;
           if (code === face.hyphenChar)
-            nodes.push({ kind: "disc", preWidth: 0, hyphenation: false, offset: at(last) });
+            nodes.push({
+              kind: "disc",
+              preWidth: 0,
+              hyphenation: false,
+              offset: at(last),
+              ...(packed === 0 ? {} : { packed }),
+            });
           if (hyphens.has(place[last - from] ?? -1) && k < lig.codes.length - 1)
             nodes.push({
               kind: "disc",
@@ -791,9 +829,7 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
               hyphenation: true,
               offset: at(last),
             });
-          const kern = lig.kernAfter[k] as number;
-          if (kern >= 0 && k < lig.codes.length - 1)
-            nodes.push({ kind: "kern", width: face.ligKern?.kerns[kern] ?? 0 });
+          if (kern !== 0 && packed === 0) nodes.push({ kind: "kern", width: kern });
         });
         codes = [];
         sources = [];
@@ -902,9 +938,9 @@ export function richParagraphNodes(runs: readonly FaceRun[], options: TextOption
   return nodes;
 }
 
-/** A run of codes as a font with no ligature and kern program sets it: each code as it is. */
-function unchanged(codes: number[]): LigKernResult {
-  return { codes, source: codes.map((_, k) => k), kernAfter: codes.map(() => -1) };
+/** A run of codes as a face that says nothing of its shaping sets it: each code as it is. */
+function unchanged(codes: number[]): Shaped {
+  return { codes, source: codes.map((_, k) => k), kernAfter: codes.map(() => 0) };
 }
 
 export interface LineRange {

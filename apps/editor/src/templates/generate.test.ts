@@ -1581,6 +1581,7 @@ const PARAGRAPH_KEYS = [
   "shape",
   "spaceskip",
   "xspaceskip",
+  "periodsf",
 ];
 
 /** A paragraph special's field id and its parameters, in order. */
