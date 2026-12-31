@@ -499,12 +499,25 @@ describe("a stored session", () => {
     // A press inside it is a choice being made, not a press elsewhere.
     await send(new Event("pointerdown", { bubbles: true }), button("Sign out"));
     expect(menu()?.open).toBe(true);
+    act(() => button("Sign out")?.focus());
     await send(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(menu()?.open).toBe(false);
     expect(document.activeElement).toBe(summary());
     await open();
     await send(new Event("pointerdown", { bubbles: true }));
     expect(menu()?.open).toBe(false);
+    // The keyboard's leaving it closes it, and Escape typed elsewhere leaves the focus there.
+    await open();
+    const elsewhere = document.createElement("input");
+    document.body.append(elsewhere);
+    act(() => summary()?.focus());
+    await act(async () => elsewhere.focus());
+    expect(menu()?.open).toBe(false);
+    await act(async () => summary()?.click());
+    await send(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }), elsewhere);
+    expect(menu()?.open).toBe(false);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
     await open();
     await click("Change password");
     expect(menu()?.open).toBe(false);

@@ -13,7 +13,7 @@
  */
 
 import type { Resume } from "@resume-tools/resume-model";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FontLibrary } from "../page/fonts";
 import { Pages } from "../page/Page";
@@ -128,6 +128,12 @@ export function PdfReview({
     const line = flagLine(document.resume, flag);
     return line === undefined ? [] : [{ flag, line }];
   });
+  // "Create document" is always in view, in the bar, and the page may be scrolled when it is
+  // pressed: why the document could not be created is brought to where it is read.
+  const problem = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice !== undefined && !creating) problem.current?.scrollIntoView?.({ block: "center" });
+  }, [notice, creating]);
   const pickTemplate = (id: string) => {
     setClicked(undefined);
     onTemplate(id);
@@ -137,7 +143,7 @@ export function PdfReview({
     setClicked(undefined);
   };
   const top = (
-    <div className="bar">
+    <div className="bar review-bar">
       <div className="bar-what">
         <h1 id={title}>{REVIEW_TITLE}</h1>
         <p className="muted">On {pkg.name}. Not kept until you create it</p>
@@ -155,7 +161,11 @@ export function PdfReview({
       {bar !== null && createPortal(top, bar)}
       <div className="editor-desk">
         {bar === null && top}
-        {notice && <p role="alert">{notice}</p>}
+        {notice && (
+          <p ref={problem} role="alert">
+            {notice}
+          </p>
+        )}
         <section aria-labelledby={flagsTitle} className="card review-flags">
           <h2 id={flagsTitle}>{FLAGS_TITLE}</h2>
           {flags.length === 0 ? (

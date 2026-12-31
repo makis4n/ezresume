@@ -20,6 +20,7 @@ import type { AccountSync, SyncState } from "./account-sync";
 import {
   ADD_QUESTION,
   addDetail,
+  NOT_SAVING_YET,
   SAVING_NOTICE,
   SAVING_TITLE,
   SIGN_OUT_ANYWAY,
@@ -75,8 +76,13 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
   const [answering, setAnswering] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   const [choosing, setChoosing] = useState(false);
+  // Whether the first save's notice is put away, for the account it was shown to and until the page
+  // is loaded again: nothing is sent meanwhile, and the menu brings it back.
+  const [later, setLater] = useState<string>();
+  const waits = synced.telling === true && later !== undefined && later === state.email;
 
-  // The menu lies over the screen, so a press anywhere else, or Escape, puts it away.
+  // The menu lies over the screen, so a press anywhere else, or Escape, puts it away, as the
+  // keyboard's leaving it does (`onBlur`).
   useEffect(() => {
     if (!choosing) return;
     const away = (event: Event) => {
@@ -86,7 +92,9 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setChoosing(false);
-      menu.current?.querySelector("summary")?.focus();
+      // Back to the menu's button only from inside it, never from wherever else one is typing.
+      if (menu.current?.contains(document.activeElement))
+        menu.current.querySelector("summary")?.focus();
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", escape);
@@ -139,7 +147,7 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
   };
 
   const signedIn = state.status === "signed-in" || state.status === "recovering";
-  const line = signedIn ? syncLine(synced, online) : undefined;
+  const line = !signedIn ? undefined : waits ? NOT_SAVING_YET : syncLine(synced, online);
 
   return (
     <div className="account">
@@ -160,8 +168,12 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
             className="account-menu"
             open={choosing}
             onToggle={(event) => setChoosing(event.currentTarget.open)}
+            onBlur={(event) => {
+              const to = event.relatedTarget;
+              if (to !== null && !event.currentTarget.contains(to)) setChoosing(false);
+            }}
           >
-            <summary>
+            <summary title={state.email}>
               <span className="account-who">
                 <span className="unseen">Signed in as </span>
                 {state.email}
@@ -169,6 +181,18 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
               <Icon lines="M6 9l6 6 6-6" />
             </summary>
             <div className="account-choices">
+              <strong className="account-email">{state.email}</strong>
+              {waits && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChoosing(false);
+                    setLater(undefined);
+                  }}
+                >
+                  Save my documents to it
+                </button>
+              )}
               {state.status === "signed-in" && !changing && (
                 <button
                   type="button"
@@ -240,9 +264,10 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
             </div>
           </section>
         )}
-        {signedIn && synced.telling === true && (
+        {signedIn && synced.telling === true && !waits && (
           <section aria-labelledby="saving-title" className="account-card">
             <h2 id="saving-title">{SAVING_TITLE}</h2>
+            <p className="account-email muted">{state.email}</p>
             <p>{SAVING_NOTICE}</p>
             <div className="actions">
               <button
@@ -253,12 +278,16 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
               >
                 Save to my account
               </button>
+              <button type="button" disabled={answering} onClick={() => setLater(state.email)}>
+                Not now
+              </button>
             </div>
           </section>
         )}
         {signedIn && synced.telling !== true && synced.question > 0 && (
           <section aria-labelledby="add-title" className="account-card">
             <h2 id="add-title">{ADD_QUESTION}</h2>
+            <p className="account-email muted">{state.email}</p>
             <p>{addDetail(synced.question)}</p>
             <div className="actions">
               <button

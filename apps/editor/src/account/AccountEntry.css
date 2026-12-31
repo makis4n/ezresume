@@ -96,6 +96,17 @@
   color: var(--text);
 }
 
+/* The whole address, which the menu's button may cut short. */
+.account-email {
+  overflow-wrap: anywhere;
+}
+
+.account-choices .account-email {
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
 .account-choices .muted {
   padding: 0.5rem 0.875rem;
   border-top: 1px solid var(--line);

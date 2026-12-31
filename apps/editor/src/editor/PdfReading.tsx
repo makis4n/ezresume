@@ -51,7 +51,8 @@ export function usePdfConsent(
 
 /**
  * The question, asked once: what is sent, what is kept, and the two answers; and, in the import's
- * flow (item 14), a way to stop the import without answering, which keeps no answer.
+ * flow (item 14), a way to stop the import without answering, which keeps no answer. The two
+ * answers look alike, so that neither is pressed for how it looks.
  */
 export function PdfReadingQuestion({
   onAnswer,
@@ -67,7 +68,7 @@ export function PdfReadingQuestion({
       <h2 id={title}>{CONSENT_QUESTION}</h2>
       <p id={detail}>{CONSENT_DETAIL}</p>
       <div className="actions">
-        <button type="button" className="main" onClick={() => onAnswer("yes")}>
+        <button type="button" onClick={() => onAnswer("yes")}>
           {CONSENT_YES}
         </button>
         <button type="button" onClick={() => onAnswer("no")}>

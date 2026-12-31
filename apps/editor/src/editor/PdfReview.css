@@ -3,6 +3,11 @@
  * check over the page, and the PDF beside it in the side panel, a tab from what was read.
  */
 
+/* The title says what the screen is, so it wraps where a document's own is cut short. */
+.app .review-bar h1 {
+  white-space: normal;
+}
+
 .review-intro {
   display: grid;
   gap: 1rem;

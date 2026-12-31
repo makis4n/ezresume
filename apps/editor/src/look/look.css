@@ -269,6 +269,7 @@ body {
   gap: 0.5rem;
   margin: 0;
   color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
 .notice,
@@ -290,6 +291,8 @@ body {
   display: flex;
   align-items: center;
   gap: 0.5rem 0.75rem;
+  /* A name of one long word breaks, rather than push what can be done out of the window. */
+  overflow-wrap: anywhere;
 }
 
 :is(.app > p, .editor-desk > p) > button {
