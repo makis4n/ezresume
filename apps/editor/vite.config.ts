@@ -4,11 +4,14 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { serveEngine } from "./scripts/serve-folder.ts";
 import { serveLabel } from "./scripts/serve-label.ts";
 import { serveSamples } from "./scripts/serve-samples.ts";
+import { shipManifest } from "./scripts/ship-manifest.ts";
 
 export default defineConfig({
   plugins: [
     react(),
     serveEngine(resolve(import.meta.dirname, ".engine")),
+    // The hosted engine's manifest, one of the build's own files (decision 0112).
+    shipManifest(resolve(import.meta.dirname, ".engine")),
     // The reading service's route that labels a PDF's lines (milestone 3 second pass, item 13).
     serveLabel(),
     // The upstream samples the import is measured on, at ?measure=import (decision 0045).

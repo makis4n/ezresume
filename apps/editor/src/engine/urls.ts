@@ -1,22 +1,31 @@
 /**
- * Where the browser fetches the engine and its TeX Live tree: served by the dev server from
- * `.engine/` now, and from a CDN in milestone 5.
+ * Where the browser fetches the engine and its TeX Live tree: from the dev server, which serves
+ * them from `.engine/`, or from the address a build is given in `VITE_ENGINE_URL`, the bucket they
+ * are hosted in (decisions 0101 and 0112).
  *
  * Every file but the manifest lives under a tag, the release and layout the manifest names, and
  * a new tree comes with a new tag. A URL's contents therefore never change, so they can be cached
  * for good, which matters because the worker reads TeX Live one file at a time with synchronous
  * requests, and only the HTTP cache can answer those (decision 0010). The manifest is what names
- * the tag, so it stays at one untagged URL that is revalidated on every load.
+ * the tag, so it stays at one untagged URL that is revalidated on every load. It is one of the
+ * app's own files wherever the tree is, so that a build names the tree it was made with.
  *
  * The worker builds its URLs here, and so does the main thread, which fetches the files a
  * template reads ahead of TeX and the fonts the page draws: a file fetched under one URL and read
  * under another would be fetched twice.
  */
 
-const BASE = "/engine/";
+const LOCAL = "/engine/";
 
-/** The tree's manifest, untagged. */
-export const manifestUrl = (): string => `${BASE}manifest.json`;
+/** What every tagged URL starts with, ending in a slash. */
+function base(): string {
+  const hosted = import.meta.env.VITE_ENGINE_URL;
+  if (hosted === undefined || hosted === "") return LOCAL;
+  return hosted.endsWith("/") ? hosted : `${hosted}/`;
+}
+
+/** The tree's manifest, untagged, from where the app itself is served. */
+export const manifestUrl = (): string => `${LOCAL}manifest.json`;
 
 /**
  * The tag a tree is served under: its BusyTeX release and the layout `scripts/fetch-engine.ts`
@@ -27,7 +36,7 @@ export const engineTag = ({ release, layout }: { release: string; layout: number
 
 /** One of the engine's own files, `busytex.mjs` or `busytex.wasm`, under the tree's tag. */
 export const engineUrl = (tag: string, name: string): string =>
-  `${BASE}${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+  `${base()}${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
 
 /**
  * A TeX Live file by its path in the engine's file system, which starts with `/`. Each segment is
@@ -44,5 +53,5 @@ export function fileUrl(tag: string, path: string): string {
     segments.some((s) => s === "" || s === "." || s === "..")
   )
     throw new Error(`not a path in the engine's file system: ${JSON.stringify(path)}`);
-  return `${BASE}${encodeURIComponent(tag)}/files/${segments.map(encodeURIComponent).join("/")}`;
+  return `${base()}${encodeURIComponent(tag)}/files/${segments.map(encodeURIComponent).join("/")}`;
 }

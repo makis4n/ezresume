@@ -1,3 +1,8 @@
 packages:
   - apps/editor
   - packages/*
+# wrangler's packages (decision 0108). Their install scripts only check the binaries that come with
+# them, so none is run.
+allowBuilds:
+  esbuild: false
+  workerd: false
