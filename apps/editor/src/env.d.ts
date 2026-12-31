@@ -8,6 +8,11 @@ declare module "*.css";
 declare module "@fontsource-variable/instrument-sans";
 
 interface ImportMetaEnv {
+  /**
+   * Where the engine's files are hosted, such as https://files.ezresume.dev/engine/ (decision
+   * 0112). Unset, they come from `/engine/`, which only the dev server serves.
+   */
+  readonly VITE_ENGINE_URL?: string;
   /** Base URL of the ATS service, such as http://localhost:8000. */
   readonly VITE_ATS_SERVICE_URL?: string;
   /**

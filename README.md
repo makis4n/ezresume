@@ -144,7 +144,9 @@ The tree above names the owner of each path. In short: you own your app, we both
 
 ## Hosting
 
-The editor is planned for Cloudflare Pages and Workers, with sign-in and saved resumes on Supabase; the reasoning and the costs are in the plan. The ATS service needs a Python host, which in practice rules out Cloudflare Workers. Where it runs is its owner's call and is not decided yet. Until then CI deploys nothing: it keeps the editor's build as an artifact, and will publish the ATS image to GitHub's container registry once the service is on `main` (decision 0029).
+The editor is planned for one Cloudflare Worker, with sign-in and saved resumes on Supabase; the reasoning and the costs are in the plan and in decisions 0101 to 0104. CI deploys nothing yet: it keeps the editor's build as an artifact, and publishes the ATS image to GitHub's container registry (decision 0029). The ATS service needs a Python host, which in practice rules out Cloudflare Workers. Where it runs is its owner's call and is not decided yet.
+
+**The engine's files.** The TeX engine and its files are served from `https://files.ezresume.dev/engine/`, a Cloudflare R2 bucket (decision 0112). `.github/workflows/files.yml` uploads them, and runs only when someone starts it: Actions → files → Run workflow, or `gh workflow run files.yml --ref <branch>`. It is needed once for each new engine, which is each new `LAYOUT` or release in `apps/editor/scripts/fetch-engine.ts`, before a build with that engine goes online, and it refuses one that is already up. To try a production build on the hosted files, run `VITE_ENGINE_URL=https://files.ezresume.dev/engine/ pnpm --filter @resume-tools/editor build`, then `pnpm --filter @resume-tools/editor preview`, and open `http://localhost:4173`.
 
 ## Documents
 

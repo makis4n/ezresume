@@ -1,0 +1,113 @@
+name: files
+
+# The TeX engine and its files, uploaded to the bucket behind files.ezresume.dev, where the hosted
+# editor's builds fetch them (decisions 0101, 0102 and 0112). It runs only when a person starts it,
+# from the Actions tab or with `gh workflow run files.yml --ref <branch>`, and only when the engine
+# changes: a tag's files go up once and never change, so a tag that is all there is refused, and a
+# run stopped short is finished by the next.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and none stopped half way for the next.
+concurrency:
+  group: files
+  cancel-in-progress: false
+
+env:
+  BUCKET: ezresume-files
+  # Where the bucket keeps the engine, and the address a browser reads it from.
+  FOLDER: engine
+  ADDRESS: https://files.ezresume.dev/engine/
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Named, bash also stops at a failure in the middle of a pipe.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: fontreader
+        run: echo "opentype=$(node -p "require('./apps/editor/node_modules/opentype.js/package.json').version")" >> "$GITHUB_OUTPUT"
+      # Under editor.yml's key, so that what goes up is the build the editor's tests ran on.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/editor/.engine
+            !apps/editor/.engine/downloads
+          key: engine-${{ hashFiles('apps/editor/scripts/fetch-engine.ts', 'apps/editor/scripts/containers.ts', 'apps/editor/scripts/fontconfig.ts', 'apps/editor/scripts/tlpdb.ts', 'apps/editor/scripts/fontmaps.ts', 'apps/editor/src/page/fontmap.ts', 'apps/editor/scripts/fonttable.ts') }}-opentype-${{ steps.fontreader.outputs.opentype }}
+      - run: pnpm --filter @resume-tools/editor fetch-engine
+      - id: tag
+        run: echo "tag=$(node apps/editor/scripts/hosted-engine.ts tag)" >> "$GITHUB_OUTPUT"
+      # The manifest under the tag goes up last, so its being there says that the rest is.
+      - name: Refuse a tag that is already up
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "$ADDRESS$TAG/manifest.json?run=$GITHUB_RUN_ID")
+          case "$status" in
+            404) ;;
+            200) echo "::error::$TAG is already in the bucket, and its files never change. A changed engine needs a new LAYOUT in fetch-engine.ts."; exit 1 ;;
+            *) echo "::error::$ADDRESS answered $status, so whether $TAG is there is not known."; exit 1 ;;
+          esac
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+      - name: Lay the files out, compressed
+        run: node apps/editor/scripts/hosted-engine.ts stage "$RUNNER_TEMP/hosted" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          UV_THREADPOOL_SIZE: 4
+      - name: Allow the editor's address to read the bucket
+        run: pnpm --filter @resume-tools/editor exec wrangler r2 bucket cors set "$BUCKET" --file r2-cors.json --force
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+      # A folder for each set of headers (`GROUPS` in hosted-engine.ts). `sync` skips what a run
+      # stopped short had sent, and nothing is ever deleted.
+      - name: Upload
+        run: |
+          aws configure set default.s3.max_concurrent_requests 64
+          send() {
+            local group=$1 type=$2
+            shift 2
+            aws s3 sync "$RUNNER_TEMP/hosted/$group" "s3://$BUCKET/$FOLDER" --size-only \
+              --only-show-errors --content-type "$type" \
+              --cache-control "public, max-age=31536000, immutable" "$@"
+          }
+          started=$SECONDS
+          send loader text/javascript --content-encoding br
+          send engine application/wasm --content-encoding br
+          send packed application/octet-stream --content-encoding br
+          send plain application/octet-stream
+          # Every file is counted before the manifest says that they are all there.
+          sent=$(aws s3 ls "s3://$BUCKET/$FOLDER/$TAG/" --recursive | wc -l)
+          staged=$(find "$RUNNER_TEMP"/hosted/{loader,engine,packed,plain} -type f | wc -l)
+          if [ "$sent" -ne "$staged" ]; then
+            echo "::error::$sent files are in the bucket under $TAG, and $staged were to be."
+            exit 1
+          fi
+          send "done" application/json --content-encoding br
+          echo "Uploaded in $((SECONDS - started)) s." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          AWS_REGION: auto
+          # R2 takes the checksums S3 asks for, and not the ones the CLI adds unasked.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      # What a browser gets: the bytes, the headers, and the cache.
+      - name: Check what is served
+        run: node apps/editor/scripts/hosted-engine.ts check "$ADDRESS" --origin https://ezresume.dev >> "$GITHUB_STEP_SUMMARY"
