@@ -36,6 +36,7 @@ import type { PdfConsent } from "../pdf/consent";
 import type { Summary, Where } from "../storage/store";
 import { CURATED } from "../templates/curated";
 import { IMPORTED_PREFIX } from "../templates/package";
+import { ImportProgress } from "./ImportProgress";
 import { ImportReport } from "./ImportReport";
 import { PdfReadingQuestion, PdfReadingSetting, PdfSendingNotice } from "./PdfReading";
 import { PICTURES } from "./pictures";
@@ -250,11 +251,11 @@ export function DocumentList({
         </div>
       )}
       {pdfQuestion ? (
-        <div className="card docs-busy">
+        <div className="card">
           <PdfReadingQuestion onAnswer={pdfQuestion.onAnswer} onCancel={pdfQuestion.onCancel} />
         </div>
       ) : waiting ? (
-        <div className="card docs-busy">
+        <div className="card">
           <ImportReport
             report={waiting.report}
             onContinue={waiting.onContinue}
@@ -263,18 +264,13 @@ export function DocumentList({
           />
         </div>
       ) : importing ? (
-        <div className="card docs-busy">
-          <p role="status">
-            {importing.label}…
-            {importing.compiles === undefined
-              ? ""
-              : ` ${importing.compiles} ${importing.compiles === 1 ? "compile" : "compiles"} so far.`}{" "}
-            <button type="button" onClick={() => onCancelImport?.()}>
-              Cancel
-            </button>
-          </p>
+        <ImportProgress
+          label={importing.label}
+          compiles={importing.compiles}
+          onCancel={() => onCancelImport?.()}
+        >
           {importing.sending && <PdfSendingNotice />}
-        </div>
+        </ImportProgress>
       ) : (
         <section className="docs-start" aria-labelledby={start}>
           <h2 id={start} className="docs-title">

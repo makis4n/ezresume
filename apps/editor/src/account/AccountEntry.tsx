@@ -13,7 +13,8 @@
  * and the sign-out warning, which names the documents not in the account and asks whether to sign
  * out all the same. Every word is the editor's own.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "../look/Icon";
 import type { Account } from "./account";
 import type { AccountSync, SyncState } from "./account-sync";
 import {
@@ -31,28 +32,7 @@ import {
 } from "./messages";
 import { ChangePasswordPanel, PASSWORD_SET, RecoveryPanel } from "./NewPassword";
 import { SignInPanel } from "./SignInPanel";
-
-const HEADER = {
-  display: "flex",
-  flexWrap: "wrap",
-  justifyContent: "flex-end",
-  alignItems: "baseline",
-  gap: "0.5rem",
-} as const;
-
-/** The account's menu, under the email: its buttons in a column. */
-const MENU = {
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "flex-end",
-  gap: "0.25rem",
-} as const;
-
-/** The header's quiet line: smaller, and grey. */
-const QUIET = { fontSize: "0.875rem", color: "var(--muted)" } as const;
-
-/** A panel the header asks from. */
-const PANEL = { maxWidth: "28rem" } as const;
+import "./AccountEntry.css";
 
 /** The sync state of a page without sync: nothing asked, nothing syncing. */
 const NO_SYNC: SyncState = { question: 0 };
@@ -93,6 +73,28 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
   const [changing, setChanging] = useState(false);
   const [said, setSaid] = useState<string>();
   const [answering, setAnswering] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [choosing, setChoosing] = useState(false);
+
+  // The menu lies over the screen, so a press anywhere else, or Escape, puts it away.
+  useEffect(() => {
+    if (!choosing) return;
+    const away = (event: Event) => {
+      if (event.target instanceof Node && menu.current?.contains(event.target)) return;
+      setChoosing(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setChoosing(false);
+      menu.current?.querySelector("summary")?.focus();
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [choosing]);
 
   // The address and the storage are read once the page is up: a link's callback or a stored
   // session loads the client, and with neither nothing is loaded.
@@ -141,21 +143,37 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
 
   return (
     <div className="account">
-      <div style={HEADER}>
-        {state.status === "checking" && <span role="status">Checking your account…</span>}
+      <div className="account-line">
+        {state.status === "checking" && (
+          <span role="status" className="muted">
+            Checking your account…
+          </span>
+        )}
         {line !== undefined && (
-          <span role="status" style={QUIET}>
+          <span role="status" className="muted">
             {line}
           </span>
         )}
         {signedIn && (
-          <details>
-            <summary>Signed in as {state.email}</summary>
-            <div style={MENU}>
+          <details
+            ref={menu}
+            className="account-menu"
+            open={choosing}
+            onToggle={(event) => setChoosing(event.currentTarget.open)}
+          >
+            <summary>
+              <span className="account-who">
+                <span className="unseen">Signed in as </span>
+                {state.email}
+              </span>
+              <Icon lines="M6 9l6 6 6-6" />
+            </summary>
+            <div className="account-choices">
               {state.status === "signed-in" && !changing && (
                 <button
                   type="button"
                   onClick={() => {
+                    setChoosing(false);
                     setSaid(undefined);
                     setChanging(true);
                   }}
@@ -163,10 +181,17 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
                   Change password
                 </button>
               )}
-              <button type="button" onClick={() => void signOut()} disabled={signingOut}>
+              <button
+                type="button"
+                onClick={() => {
+                  setChoosing(false);
+                  void signOut();
+                }}
+                disabled={signingOut}
+              >
                 Sign out
               </button>
-              <span style={QUIET}>{SIGN_OUT_NOTE}</span>
+              <span className="muted">{SIGN_OUT_NOTE}</span>
             </div>
           </details>
         )}
@@ -182,93 +207,112 @@ export function AccountEntry({ account, sync }: { account: Account; sync?: Accou
           </button>
         )}
       </div>
-      {problem && <p role="alert">{problem}</p>}
-      {said && <p role="status">{said}</p>}
-      {signedIn && synced.unsent !== undefined && (
-        <section aria-labelledby="sign-out-title" style={PANEL}>
-          <h2 id="sign-out-title">Sign out?</h2>
-          <p role="alert">{unsentNotice(synced.unsent)}</p>
-          <p>{SIGN_OUT_ANYWAY}</p>
-          <p>
-            <button type="button" onClick={() => void signOut(true)} disabled={signingOut}>
-              Sign out anyway
-            </button>{" "}
-            <button type="button" onClick={() => sync?.stay()} disabled={signingOut}>
-              Stay signed in
-            </button>
-          </p>
-        </section>
+      {problem && (
+        <p role="alert" className="problem">
+          {problem}
+        </p>
       )}
-      {signedIn && synced.telling === true && (
-        <section aria-labelledby="saving-title" style={PANEL}>
-          <h2 id="saving-title">{SAVING_TITLE}</h2>
-          <p>{SAVING_NOTICE}</p>
-          <p>
-            <button
-              type="button"
-              disabled={answering}
-              onClick={() => void answer(async () => sync?.tell())}
-            >
-              Save to my account
-            </button>
-          </p>
-        </section>
+      {said && (
+        <p role="status" className="muted">
+          {said}
+        </p>
       )}
-      {signedIn && synced.telling !== true && synced.question > 0 && (
-        <section aria-labelledby="add-title" style={PANEL}>
-          <h2 id="add-title">{ADD_QUESTION}</h2>
-          <p>{addDetail(synced.question)}</p>
-          <p>
-            <button
-              type="button"
-              disabled={answering}
-              onClick={() => void answer(async () => sync?.answer("add"))}
-            >
-              Add them
-            </button>{" "}
-            <button
-              type="button"
-              disabled={answering}
-              onClick={() => void answer(async () => sync?.answer("not-now"))}
-            >
-              Not now
-            </button>
-          </p>
-        </section>
-      )}
-      {state.status === "recovering" && (
-        <RecoveryPanel
-          email={state.email ?? ""}
-          first={state.first === true}
-          onSet={async (password) => {
-            const failed = await account.setPassword(password);
-            if (failed === undefined) setSaid(PASSWORD_SET);
-            return failed;
-          }}
-          onLater={() => account.endRecovery()}
-        />
-      )}
-      {state.status === "signed-in" && changing && (
-        <ChangePasswordPanel
-          email={state.email ?? ""}
-          onChange={(current, next) => account.changePassword(current, next)}
-          onSendReset={(email) => account.sendReset(email)}
-          onClose={() => setChanging(false)}
-        />
-      )}
-      {panel && (
-        <SignInPanel
-          {...(state.notice === undefined ? {} : { notice: state.notice })}
-          onSendLink={(email) => account.sendLink(email)}
-          onSignIn={(email, password) => account.signIn(email, password)}
-          onSignUp={(email) => account.signUp(email)}
-          onSendReset={(email) => account.sendReset(email)}
-          onClose={() => {
-            setOpened(false);
-            account.dismiss();
-          }}
-        />
-      )}
+      <div className="account-cards">
+        {signedIn && synced.unsent !== undefined && (
+          <section aria-labelledby="sign-out-title" className="account-card">
+            <h2 id="sign-out-title">Sign out?</h2>
+            <p role="alert" className="problem">
+              {unsentNotice(synced.unsent)}
+            </p>
+            <p>{SIGN_OUT_ANYWAY}</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="main"
+                onClick={() => sync?.stay()}
+                disabled={signingOut}
+              >
+                Stay signed in
+              </button>
+              <button type="button" onClick={() => void signOut(true)} disabled={signingOut}>
+                Sign out anyway
+              </button>
+            </div>
+          </section>
+        )}
+        {signedIn && synced.telling === true && (
+          <section aria-labelledby="saving-title" className="account-card">
+            <h2 id="saving-title">{SAVING_TITLE}</h2>
+            <p>{SAVING_NOTICE}</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="main"
+                disabled={answering}
+                onClick={() => void answer(async () => sync?.tell())}
+              >
+                Save to my account
+              </button>
+            </div>
+          </section>
+        )}
+        {signedIn && synced.telling !== true && synced.question > 0 && (
+          <section aria-labelledby="add-title" className="account-card">
+            <h2 id="add-title">{ADD_QUESTION}</h2>
+            <p>{addDetail(synced.question)}</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="main"
+                disabled={answering}
+                onClick={() => void answer(async () => sync?.answer("add"))}
+              >
+                Add them
+              </button>
+              <button
+                type="button"
+                disabled={answering}
+                onClick={() => void answer(async () => sync?.answer("not-now"))}
+              >
+                Not now
+              </button>
+            </div>
+          </section>
+        )}
+        {state.status === "recovering" && (
+          <RecoveryPanel
+            email={state.email ?? ""}
+            first={state.first === true}
+            onSet={async (password) => {
+              const failed = await account.setPassword(password);
+              if (failed === undefined) setSaid(PASSWORD_SET);
+              return failed;
+            }}
+            onLater={() => account.endRecovery()}
+          />
+        )}
+        {state.status === "signed-in" && changing && (
+          <ChangePasswordPanel
+            email={state.email ?? ""}
+            onChange={(current, next) => account.changePassword(current, next)}
+            onSendReset={(email) => account.sendReset(email)}
+            onClose={() => setChanging(false)}
+          />
+        )}
+        {panel && (
+          <SignInPanel
+            {...(state.notice === undefined ? {} : { notice: state.notice })}
+            onSendLink={(email) => account.sendLink(email)}
+            onSignIn={(email, password) => account.signIn(email, password)}
+            onSignUp={(email) => account.signUp(email)}
+            onSendReset={(email) => account.sendReset(email)}
+            onClose={() => {
+              setOpened(false);
+              account.dismiss();
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

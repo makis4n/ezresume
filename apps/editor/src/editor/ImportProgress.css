@@ -1,0 +1,52 @@
+/* An import under way (decision 0110): the step, its Cancel, and a bar that moves while it runs. */
+
+.progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.progress p {
+  margin: 0;
+}
+
+.progress strong {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.progress > :not(:first-child, button) {
+  grid-column: 1 / -1;
+}
+
+.progress-bar {
+  overflow: hidden;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.progress-bar::before {
+  content: "";
+  display: block;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--button);
+  animation: progress 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes progress {
+  to {
+    transform: translateX(186%);
+  }
+}
+
+/* Held still, it would read as a third done, so it goes: the words say what is under way. */
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar {
+    display: none;
+  }
+}

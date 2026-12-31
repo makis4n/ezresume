@@ -257,6 +257,22 @@ describe("importing a resume from a PDF, through the review", () => {
     expect(page?.getAttribute("src")).toBe("blob:invented-page");
   });
 
+  it("shows the PDF beside the page first, and what was read of it in the panel's other tab", async () => {
+    rig.consent.set("no");
+    await choose();
+    const showing = () =>
+      [...host.querySelectorAll<HTMLElement>('[role="tabpanel"]')].filter((each) => !each.hidden);
+    const picture = host.querySelector('img[alt="Page 1 of your PDF"]');
+    expect(showing()).toHaveLength(1);
+    expect(showing()[0]?.contains(picture)).toBe(true);
+    const tab = host.querySelector<HTMLElement>('[role="tab"][data-tab="What was read"]');
+    if (tab === null) throw new Error("no tab for what was read");
+    await click(tab);
+    expect(showing()).toHaveLength(1);
+    expect(showing()[0]?.contains(picture)).toBe(false);
+    expect(showing()[0]?.textContent).toContain("Phone");
+  });
+
   it("creates an ordinary document of the template picked, with the corrections made", async () => {
     rig.consent.set("no");
     await choose();

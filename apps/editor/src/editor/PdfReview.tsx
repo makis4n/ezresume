@@ -13,7 +13,8 @@
  */
 
 import type { Resume } from "@resume-tools/resume-model";
-import { type CSSProperties, useId, useState } from "react";
+import { useId, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FontLibrary } from "../page/fonts";
 import { Pages } from "../page/Page";
 import { whoRead } from "../pdf/consent";
@@ -25,6 +26,8 @@ import type { Command } from "./document";
 import { Overlay } from "./Overlay";
 import { firstWords, Panel, shownFieldsOf } from "./Panel";
 import type { Review } from "./pdf-import";
+import { Tabs } from "./Side";
+import "./PdfReview.css";
 
 /** The review's heading. */
 export const REVIEW_TITLE = "Review the resume read from your PDF";
@@ -79,13 +82,9 @@ export function flagLine(resume: Resume, flag: Flag): string | undefined {
     : `Text the editor could not place in a section, kept ${place}: ${text}.`;
 }
 
-const STYLE = {
-  columns: { display: "flex", alignItems: "flex-start", gap: "1.5rem", flexWrap: "wrap" },
-  pdf: { flex: "none", width: "26rem", display: "grid", gap: "1rem" },
-  picture: { width: "100%", height: "auto", boxShadow: "0 0 0 1px var(--line)", display: "block" },
-  sheet: { position: "relative" },
-  side: { flex: "none", width: "24rem" },
-} satisfies Record<string, CSSProperties>;
+/** The side panel's tabs: the PDF, which the page is checked against, first. */
+const PDF_TAB = "Your PDF";
+const READ_TAB = "What was read";
 
 export interface PdfReviewProps {
   review: Review;
@@ -95,6 +94,8 @@ export interface PdfReviewProps {
   error?: string;
   /** The TeX Live fonts the page is drawn from, which a rich field's editor loads fonts from. */
   fonts?: FontLibrary;
+  /** The header's place for a screen's bar, where the review's title and ways out go. */
+  bar?: HTMLElement | null;
   onTemplate(id: string): void;
   onCommand(command: Command, group?: string): void;
   onSeal(): void;
@@ -107,6 +108,7 @@ export function PdfReview({
   shown,
   error,
   fonts,
+  bar = null,
   onTemplate,
   onCommand,
   onSeal,
@@ -116,8 +118,9 @@ export function PdfReview({
   const { read, pictures, document, creating, notice } = review;
   const title = useId();
   const flagsTitle = useId();
+  const [tab, setTab] = useState(PDF_TAB);
   const [clicked, setClicked] = useState<{ field: string; offset: number; click: number }>();
-  const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const pkg = curated(document.template).package;
   // A page of another template, from before the person picked this one, is not this one's.
   const page = shown?.document.template === document.template ? shown : undefined;
@@ -133,109 +136,143 @@ export function PdfReview({
     onSeal();
     setClicked(undefined);
   };
-  return (
-    <main aria-labelledby={title}>
-      <h1 id={title}>{REVIEW_TITLE}</h1>
-      <p>{CONTENT_NOT_LOOK}</p>
-      <p role="status">{whoRead(read.labels)}</p>
-      <section aria-labelledby={flagsTitle}>
-        <h2 id={flagsTitle}>{FLAGS_TITLE}</h2>
-        {flags.length === 0 ? (
-          <p>{NO_FLAGS}</p>
-        ) : (
-          <ul aria-label="Flagged">
-            {flags.map(({ flag, line }) => (
-              <li key={`${flag.kind}:${flag.line}:${flag.node}`}>{line}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <fieldset disabled={creating}>
-        <legend>Template</legend>
-        {[...CURATED.values()].map(({ package: each }) => (
-          <label key={each.id} style={{ display: "block" }}>
-            <input
-              type="radio"
-              name="pdf-review-template"
-              value={each.id}
-              aria-label={each.name}
-              aria-describedby={`${title}-${each.id}`}
-              checked={document.template === each.id}
-              onChange={() => pickTemplate(each.id)}
-            />{" "}
-            {each.name}: <span id={`${title}-${each.id}`}>{TEMPLATE_LINES[each.id] ?? ""}</span>
-          </label>
-        ))}
-      </fieldset>
-      <p>
-        <button type="button" onClick={onCreate} disabled={creating}>
-          {creating ? CREATING : CREATE}
-        </button>{" "}
-        <button type="button" onClick={onCancel} disabled={creating}>
-          {CANCEL}
-        </button>
-      </p>
-      {notice && <p role="alert">{notice}</p>}
-      <div style={STYLE.columns}>
-        <section aria-label="Your PDF" style={STYLE.pdf}>
-          <h2>Your PDF</h2>
-          {pictures === undefined ? (
-            <p>{NO_PICTURES}</p>
-          ) : (
-            pictures.map((picture, index) => (
-              <img
-                // The PDF's pages never change while the review is up.
-                key={picture.url}
-                src={picture.url}
-                width={picture.width}
-                height={picture.height}
-                alt={`Page ${index + 1} of your PDF`}
-                style={STYLE.picture}
-              />
-            ))
-          )}
-        </section>
-        <section aria-label={`On ${pkg.name}`} inert={creating}>
-          <h2>On {pkg.name}</h2>
-          {error !== undefined && <p role="alert">{error}</p>}
-          {page === undefined ? (
-            error === undefined && <p>{SETTING}</p>
-          ) : (
-            <div ref={setSheet} className="paper" style={STYLE.sheet}>
-              <Pages
-                pages={page.pages}
-                onField={(field, offset) => {
-                  onSeal();
-                  setClicked((before) => ({ field, offset, click: (before?.click ?? 0) + 1 }));
-                }}
-              />
-              {clicked && sheet && (
-                <Overlay
-                  key={clicked.click}
-                  field={clicked.field}
-                  offset={clicked.offset}
-                  document={document}
-                  shown={page}
-                  page={sheet}
-                  {...(fonts === undefined ? {} : { fonts })}
-                  onCommand={(command) => onCommand(command, `field:${clicked.field}`)}
-                  onClose={closeField}
-                />
-              )}
-            </div>
-          )}
-        </section>
-        <aside aria-label="What was read" style={STYLE.side} inert={creating}>
-          <h2>What was read</h2>
-          <Panel
-            document={document}
-            pkg={pkg}
-            shownFields={shownFieldsOf(page, document, error !== undefined && page === undefined)}
-            onCommand={onCommand}
-            onSeal={onSeal}
-          />
-        </aside>
+  const top = (
+    <div className="bar">
+      <div className="bar-what">
+        <h1 id={title}>{REVIEW_TITLE}</h1>
+        <p className="muted">On {pkg.name}. Not kept until you create it</p>
       </div>
+      <button type="button" onClick={onCancel} disabled={creating}>
+        {CANCEL}
+      </button>
+      <button type="button" className="main" onClick={onCreate} disabled={creating}>
+        {creating ? CREATING : CREATE}
+      </button>
+    </div>
+  );
+  return (
+    <main className="editor review" aria-labelledby={title}>
+      {bar !== null && createPortal(top, bar)}
+      <div className="editor-desk">
+        {bar === null && top}
+        {notice && <p role="alert">{notice}</p>}
+        <section aria-labelledby={flagsTitle} className="card review-flags">
+          <h2 id={flagsTitle}>{FLAGS_TITLE}</h2>
+          {flags.length === 0 ? (
+            <p>{NO_FLAGS}</p>
+          ) : (
+            <ul aria-label="Flagged">
+              {flags.map(({ flag, line }) => (
+                <li key={`${flag.kind}:${flag.line}:${flag.node}`}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <div className="card review-intro">
+          <p>{CONTENT_NOT_LOOK}</p>
+          <p role="status" className="muted">
+            {whoRead(read.labels)}
+          </p>
+          <fieldset disabled={creating} className="review-templates">
+            <legend>Template</legend>
+            {[...CURATED.values()].map(({ package: each }) => (
+              <label key={each.id}>
+                <input
+                  type="radio"
+                  name="pdf-review-template"
+                  value={each.id}
+                  aria-label={each.name}
+                  aria-describedby={`${title}-${each.id}`}
+                  checked={document.template === each.id}
+                  onChange={() => pickTemplate(each.id)}
+                />
+                {each.name}
+                <span id={`${title}-${each.id}`} className="muted">
+                  {TEMPLATE_LINES[each.id] ?? ""}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        {error !== undefined && <p role="alert">{error}</p>}
+        {page === undefined ? (
+          error === undefined && <p>{SETTING}</p>
+        ) : (
+          <section
+            ref={setSheet}
+            aria-label={`On ${pkg.name}`}
+            className="paper review-paper"
+            inert={creating}
+          >
+            <Pages
+              pages={page.pages}
+              onField={(field, offset) => {
+                onSeal();
+                setClicked((before) => ({ field, offset, click: (before?.click ?? 0) + 1 }));
+              }}
+            />
+            {clicked && sheet && (
+              <Overlay
+                key={clicked.click}
+                field={clicked.field}
+                offset={clicked.offset}
+                document={document}
+                shown={page}
+                page={sheet}
+                {...(fonts === undefined ? {} : { fonts })}
+                onCommand={(command) => onCommand(command, `field:${clicked.field}`)}
+                onClose={closeField}
+              />
+            )}
+          </section>
+        )}
+      </div>
+      <aside aria-label="Your PDF, and what was read" className="editor-side" inert={creating}>
+        <Tabs
+          label="Side panel"
+          chosen={tab}
+          onChoose={setTab}
+          tabs={[
+            {
+              name: PDF_TAB,
+              content: (
+                <div className="review-pdf">
+                  {pictures === undefined ? (
+                    <p>{NO_PICTURES}</p>
+                  ) : (
+                    pictures.map((picture, index) => (
+                      <img
+                        // The PDF's pages never change while the review is up.
+                        key={picture.url}
+                        src={picture.url}
+                        width={picture.width}
+                        height={picture.height}
+                        alt={`Page ${index + 1} of your PDF`}
+                      />
+                    ))
+                  )}
+                </div>
+              ),
+            },
+            {
+              name: READ_TAB,
+              content: (
+                <Panel
+                  document={document}
+                  pkg={pkg}
+                  shownFields={shownFieldsOf(
+                    page,
+                    document,
+                    error !== undefined && page === undefined,
+                  )}
+                  onCommand={onCommand}
+                  onSeal={onSeal}
+                />
+              ),
+            },
+          ]}
+        />
+      </aside>
     </main>
   );
 }

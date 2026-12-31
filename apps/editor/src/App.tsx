@@ -46,6 +46,7 @@ import {
 import { enterAdds } from "./editor/enter";
 import { applyFit, type Fitted, fit } from "./editor/fit";
 import { StructureGuard } from "./editor/guard";
+import { ImportProgress } from "./editor/ImportProgress";
 import { ImportReport, offersMove } from "./editor/ImportReport";
 import { Overlay } from "./editor/Overlay";
 import { markerOf, outlineFields, outlineOf, unitPlace } from "./editor/outline";
@@ -1221,6 +1222,7 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
       return (
         <PdfReview
           review={pdf.review}
+          bar={bar}
           {...(shown === undefined ? {} : { shown: shown.latest })}
           {...(error === undefined ? {} : { error })}
           {...(library === undefined ? {} : { fonts: library })}
@@ -1482,15 +1484,11 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
         </div>
       )
     ) : early === undefined ? null : (
-      <p role="status">
-        {importing?.label ?? IMPORT_STEPS.validate}…
-        {importing?.compiles === undefined
-          ? ""
-          : ` ${importing.compiles} ${importing.compiles === 1 ? "compile" : "compiles"} so far.`}{" "}
-        <button type="button" onClick={cancelImport}>
-          Cancel
-        </button>
-      </p>
+      <ImportProgress
+        label={importing?.label ?? IMPORT_STEPS.validate}
+        compiles={importing?.compiles}
+        onCancel={cancelImport}
+      />
     );
 
   // Why the edits here are not being kept, when they are not: another tab's change, or another
@@ -1834,14 +1832,15 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
         {takenBack && <p role="status">{TAKEN_BACK}</p>}
         {tooLong && <p role="status">{TOO_LONG}</p>}
         {unitNote && <p role="status">{unitNote}</p>}
-        {pdfError && <p>{pdfError}</p>}
+        {pdfError && <p role="alert">{pdfError}</p>}
         {/* The fit takes the page on screen to be the present document's, so it waits while a
             page is on its way; it waits while a PDF is being made, whose request would otherwise
             share the engine with its trials; and a document another tab has changed takes no fit,
             as it takes no edit (item 18). */}
         {shown.latest.page.pageCount > 1 && (
           <p>
-            {runsOnto(shown.latest.page.pageCount)}{" "}
+            {runsOnto(shown.latest.page.pageCount)}
+            {fitShown && ` ${fitShown.note ?? FITTING}`}{" "}
             <button
               type="button"
               onClick={() => void fitToPage()}
@@ -1855,7 +1854,6 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
             >
               Fit to one page
             </button>
-            {fitShown && ` ${fitShown.note ?? FITTING}`}
           </p>
         )}
         {/* Every page, one under the other (decision 0046), and the overlay, or the date picker,

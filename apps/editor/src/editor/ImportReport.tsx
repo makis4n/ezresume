@@ -13,6 +13,7 @@
  */
 
 import { type Report, SUCCESS_RATE, summaryOf } from "../import/report";
+import "./ImportReport.css";
 
 /** What the report offers an import under the bar, beside continuing and stopping (item 16). */
 export const MOVE_OFFER =
@@ -44,52 +45,66 @@ export function ImportReport({ report, onContinue, onStop, onMove }: ImportRepor
   const deciding = onContinue !== undefined && onStop !== undefined;
   const moving = deciding && onMove !== undefined && offersMove(report);
   return (
-    <section aria-label="Import report">
-      <p role="status">{summaryOf(report)}</p>
+    <section aria-label="Import report" className="report">
+      <p role="status" className="report-first">
+        {summaryOf(report)}
+      </p>
+      <div aria-hidden="true" className="report-share">
+        <div style={{ width: `${report.rate * 100}%` }} />
+      </div>
       {deciding && report.locked.length > 0 && (
-        <>
+        <div className="report-part">
           <p>Locked, set as your original sets them, and not editable here:</p>
           <ul aria-label="Locked">
             {report.locked.map((part, i) => (
               // A part's place in the report's list is its key: the list never changes.
               <li key={i}>
-                “{part.words}”, {wordsOf(part.count)}: {part.why}.
+                “{part.words}”,{" "}
+                <span className="muted">
+                  {wordsOf(part.count)}: {part.why}.
+                </span>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
       {report.dropped.length > 0 && (
-        <>
+        <div className="report-part">
           <p>Left out:</p>
           <ul aria-label="Left out">
             {report.dropped.map((each, i) => (
               <li key={i}>{each.text}</li>
             ))}
           </ul>
-        </>
+        </div>
       )}
       {report.notes.map((note, i) => (
-        <p key={i}>{note}</p>
+        <p key={i} className="muted">
+          {note}
+        </p>
       ))}
       {deciding && (
-        <p>
-          Continue to open it as it is, or stop to leave it out.{" "}
-          <button type="button" onClick={() => onContinue()}>
-            Continue
-          </button>{" "}
-          <button type="button" onClick={() => onStop()}>
-            Stop
-          </button>
-        </p>
+        <div className="report-choice">
+          <p>Continue to open it as it is, or stop to leave it out.</p>
+          <div className="actions">
+            <button type="button" className="main" onClick={() => onContinue()}>
+              Continue
+            </button>
+            <button type="button" onClick={() => onStop()}>
+              Stop
+            </button>
+          </div>
+        </div>
       )}
       {moving && (
-        <p>
-          {MOVE_OFFER}{" "}
-          <button type="button" onClick={() => onMove()}>
-            {MOVE}
-          </button>
-        </p>
+        <div className="report-choice">
+          <p>{MOVE_OFFER}</p>
+          <div className="actions">
+            <button type="button" onClick={() => onMove()}>
+              {MOVE}
+            </button>
+          </div>
+        </div>
       )}
     </section>
   );

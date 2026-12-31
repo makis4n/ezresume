@@ -144,12 +144,6 @@
   margin: 0;
 }
 
-.docs-busy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
 .docs-offer {
   display: flex;
   flex-direction: column;

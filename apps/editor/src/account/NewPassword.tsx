@@ -48,7 +48,7 @@ export function RecoveryPanel({
   };
 
   return (
-    <section aria-labelledby="recovery-title" style={{ maxWidth: "28rem" }}>
+    <section aria-labelledby="recovery-title" className="account-card">
       <h2 id="recovery-title">{first ? "Choose your password" : "Set a new password"}</h2>
       {first ? (
         <p>
@@ -69,13 +69,19 @@ export function RecoveryPanel({
           disabled={step.sending}
           fresh
         />
-        <button type="submit" disabled={step.sending}>
-          {step.sending ? "Saving…" : "Save password"}
-        </button>{" "}
-        <button type="button" onClick={onLater} disabled={step.sending}>
-          Not now
-        </button>
-        {step.message && <p role="alert">{step.message}</p>}
+        {step.message && (
+          <p role="alert" className="problem">
+            {step.message}
+          </p>
+        )}
+        <div className="actions">
+          <button type="submit" className="main" disabled={step.sending}>
+            {step.sending ? "Saving…" : "Save password"}
+          </button>
+          <button type="button" onClick={onLater} disabled={step.sending}>
+            Not now
+          </button>
+        </div>
       </form>
     </section>
   );
@@ -127,8 +133,13 @@ export function ChangePasswordPanel({
   };
 
   return (
-    <section aria-labelledby="change-title" style={{ maxWidth: "28rem" }}>
-      <h2 id="change-title">Change your password</h2>
+    <section aria-labelledby="change-title" className="account-card">
+      <div className="account-title">
+        <h2 id="change-title">Change your password</h2>
+        <button type="button" className="quiet" onClick={onClose} disabled={step.sending}>
+          Close
+        </button>
+      </div>
       {step.done !== undefined ? (
         <p role="status">{step.done}</p>
       ) : (
@@ -147,23 +158,27 @@ export function ChangePasswordPanel({
             disabled={step.sending}
             fresh
           />
-          <button type="submit" disabled={step.sending}>
+          <button type="submit" className="main" disabled={step.sending}>
             {step.sending ? "Saving…" : "Change password"}
           </button>
-          {step.message && <p role="alert">{step.message}</p>}
+          {step.message && (
+            <p role="alert" className="problem">
+              {step.message}
+            </p>
+          )}
           <p>
             No password yet, or forgotten it?{" "}
-            <button type="button" onClick={() => void reset()} disabled={step.sending}>
+            <button
+              type="button"
+              className="link"
+              onClick={() => void reset()}
+              disabled={step.sending}
+            >
               Email me a link to set one
             </button>
           </p>
         </form>
       )}
-      <p>
-        <button type="button" onClick={onClose} disabled={step.sending}>
-          Close
-        </button>
-      </p>
     </section>
   );
 }
