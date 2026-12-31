@@ -54,5 +54,19 @@ font metric, a format, a style or a class would travel whole.
   from `https://files.ezresume.dev`. A first visit downloads 12.9 MB of the engine's files for Jake's
   Resume, 14.3 MB for AltaCV and 16.6 MB for Awesome-CV, with 0.9 MB of the app's own, against the
   30 MB target. A second one downloads none of them and shows the page in about a second. How long a
-  first visit takes is decision 0113's.
+  first visit takes is decision 0113's. In transit, as the check samples each kind of file, up to six
+  of each, in kilobytes:
+
+  | Kind | Files | As it is | In transit |
+  |---|---|---|---|
+  | `.wasm` | 1 | 30,363 | 8,145 |
+  | `.fmt` | 6 | 29,591 | 13,869 |
+  | `.ttf` | 5 | 2,796 | 1,020 |
+  | `.otf` | 6 | 1,182 | 474 |
+  | `.pfb` | 6 | 654 | 641 |
+  | `.mjs` | 1 | 296 | 62 |
+  | `.tfm` | 6 | 119 | 27 |
+  | `.cls` | 6 | 46 | 12 |
+  | `.sty` | 6 | 30 | 8 |
+
 - The account's id is an Actions variable, `CLOUDFLARE_ACCOUNT_ID`. It is not a secret.

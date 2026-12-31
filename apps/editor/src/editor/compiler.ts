@@ -238,10 +238,10 @@ export interface CompilerOptions {
    * stopped, in ms, by engine, and how long drawing the page may take before the page is dropped.
    */
   limits?: Record<SessionEngine, number>;
-  /**
-   * How long a worker may take to start, or a format to dump, before the worker is stopped, in ms.
-   */
+  /** How long a format may take to dump before the worker is stopped, in ms. */
   startLimit?: number;
+  /** How long a new worker may take to load the engine, in ms, before another takes its place. */
+  loadLimit?: number;
   /**
    * How a page is drawn from the output, by its index, each page in turn (`drawEach`); tests draw
    * without fonts. Without it, every page is drawn from one reading of the output (`drawPages`).
@@ -306,10 +306,17 @@ const DELAYS: Record<SessionEngine, number> = { pdftex: 100, xetex: 400 };
 const LIMITS: Record<SessionEngine, number> = { pdftex: 10_000, xetex: 20_000 };
 
 /**
- * The limit for a worker's start-up, for a dump, and for a worker's first compile of each format.
- * Start-up takes about 0.3 s once the engine's files are cached (decision 0003), but a first load
- * fetches the engine itself, 9.5 MB compressed, so a minute leaves room for a slow connection and
- * still gives up on a worker that will never start. Why a dump and a first compile share it is said
+ * The limit for a worker's start-up, which takes about 0.3 s once the engine's files are cached
+ * (decision 0003), but on a first visit fetches the engine, 8 MB, with the template's own files
+ * beside it, 5 to 9 MB (decision 0113). A worker stopped while it fetches starts again from
+ * nothing, so this gives a connection of half a megabit a second the time, and still gives up on a
+ * worker that will never start. One that fails to load says so at once, and waits for no limit.
+ */
+const LOAD_LIMIT = 300_000;
+
+/**
+ * The limit for a dump, and for a worker's first compile of each format, which read files as TeX
+ * asks for them, so that a minute leaves room for a slow connection. Why they share it is said
  * where each is asked for.
  */
 const START_LIMIT = 60_000;
@@ -359,8 +366,8 @@ interface Run {
   retry: boolean;
   /**
    * Its time limit for a compile, for handing the engine a kept format and for the draw, from its
-   * package's engine. Start-up, dumps and a worker's first compile of each format have the longer
-   * `startLimit`.
+   * package's engine. Dumps and a worker's first compile of each format have the longer
+   * `startLimit`, and start-up the longest, `loadLimit`.
    */
   limit: number;
   /** The time limit running now, of a request or of the draw. */
@@ -439,6 +446,7 @@ export class Compiler {
   private readonly delays: Record<SessionEngine, number>;
   private readonly limits: Record<SessionEngine, number>;
   private readonly startLimit: number;
+  private readonly loadLimit: number;
   /** Every page of an output, drawn (`drawPages`, or `drawEach` with the draw given). */
   private readonly draw: (
     dvi: Uint8Array,
@@ -516,6 +524,7 @@ export class Compiler {
     this.delays = { ...DELAYS, ...options.delays };
     this.limits = { ...LIMITS, ...options.limits };
     this.startLimit = options.startLimit ?? START_LIMIT;
+    this.loadLimit = options.loadLimit ?? LOAD_LIMIT;
     const draw = options.draw;
     this.draw = draw === undefined ? drawPages : (...args) => drawEach(draw, ...args);
     this.formatStore = options.formats;
@@ -973,7 +982,7 @@ export class Compiler {
       let startMs: number | undefined;
       if (!instance.started) {
         const starting = performance.now();
-        await this.request(run, this.startLimit, () => engine.start());
+        await this.request(run, this.loadLimit, () => engine.start());
         instance.started = true;
         startMs = performance.now() - starting;
         if (!this.current(run)) return;
@@ -1004,7 +1013,7 @@ export class Compiler {
       // A worker's first compile of a format reads, as TeX asks for them, the files the body needs
       // that the preamble did not load: the fonts a XeTeX template declares by file, which load
       // when the body selects them, 9 files and 1.2 MB for the invented template, and a pdfTeX
-      // body's font metrics. So it gets the start-up's limit, as the dump does, whether the format
+      // body's font metrics. So it gets the dump's limit, `startLimit`, whether the format
       // was dumped or handed over; it happens once a format and a worker, never per keystroke. The
       // wait for the page's copies of the fonts, which say what the body leaves out, has the same.
       const key = `${pkg.engine}:${format.name}`;
@@ -1084,7 +1093,7 @@ export class Compiler {
     } else {
       // A dump reads TeX Live's files as TeX asks for them, 54 files and 7.5 MiB for Jake's format
       // on a cold cache, and one that is cut off leaves no format behind, so the worker that
-      // retries it reads them all over again. It gets the start-up's limit rather than the
+      // retries it reads them all over again. It gets `startLimit` rather than the
       // compile's: a format is dumped when a document opens or a control bound to the format
       // changes, never per keystroke, so a long dump costs a wait, not an edit.
       const dumped = await work.request(this.startLimit, () =>
@@ -1127,7 +1136,7 @@ export class Compiler {
         current: () => this.trying === trial,
       };
       if (!instance.started) {
-        await work.request(this.startLimit, () => engine.start());
+        await work.request(this.loadLimit, () => engine.start());
         instance.started = true;
         if (!work.current()) return;
       }
@@ -1323,11 +1332,15 @@ export class Compiler {
     if (asked === undefined) {
       asked = this.ask("read the files to fetch ahead", () => store.get(pkg.id), [] as string[])
         .then((noted) => {
-          // Nothing noted is a first visit, or a store that did not answer. TeX would then ask for
-          // a few hundred files one at a time, each a round trip to wherever the nearest copy is:
-          // up to a minute where Cloudflare has none near by, against a second for all of them
-          // together (decision 0113).
-          const paths = noted.length > 0 ? noted : this.firstVisit(pkg.id);
+          // TeX asks for a few hundred files one at a time, each a round trip to wherever the
+          // nearest copy is: up to a minute where Cloudflare has none near by, against a second for
+          // all of them together (decision 0113). Nothing noted is a first visit, or a store that
+          // did not answer, whose dump reads the stock format too. Otherwise the list still goes
+          // with what is noted, since a new engine's files are new to the browser, and those it has
+          // cost no request.
+          const first = this.firstVisit(pkg.id);
+          const shipped = noted.length > 0 ? first.filter((path) => !path.endsWith(".fmt")) : first;
+          const paths = new Set([...noted, ...shipped]);
           for (const path of paths) if (known(path)) fetchFile(path).catch(() => {});
         })
         .catch((error: unknown) => console.warn("The files could not be fetched ahead", error));

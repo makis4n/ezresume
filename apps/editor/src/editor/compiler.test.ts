@@ -646,7 +646,7 @@ describe("Compiler", () => {
   it("gives a document up when it is cut off on its second try too", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    // A dump has the start-up's limit.
+    // A dump has a limit of its own, longer than a compile's.
     const s = scheduler({ startLimit: 1_000 });
     s.compiler.open(jake, opening);
     await wait(1_000);
@@ -849,10 +849,22 @@ describe("Compiler", () => {
     expect(s.errors).toEqual([]);
   });
 
+  it("gives a first visit on a slow connection the time to fetch the engine", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = scheduler({}, { slowStart: true });
+    s.compiler.open(jake, opening);
+    // The engine and the template's files, 13 to 17 MB, at half a megabit a second.
+    await wait(270_000);
+    expect(s.engines).toHaveLength(1);
+    expect(s.engines[0]?.terminated).toBe(false);
+    await wait(30_000);
+    expect(s.engines[0]?.terminated).toBe(true);
+  });
+
   it("tries a document again on a new engine when one does not start in time, or fails to", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const s = scheduler({ startLimit: 5_000 }, { slowStart: true });
+    const s = scheduler({ loadLimit: 5_000 }, { slowStart: true });
     s.compiler.open(jake, opening);
     await wait(4_999);
     expect(s.engines).toHaveLength(1);
@@ -1187,13 +1199,14 @@ describe("Compiler", () => {
     // The stock format with them, which a first visit's dump reads, and nothing the tree has not.
     expect(calls).toEqual([STOCK, ARTICLE]);
     expect(s.engine().calls.at(-1)).toBe(`dump ${formatOf(opening)}`);
-    // Once the browser has noted what the template reads, that is what is fetched.
+    // Once the browser has noted what the template reads, that is fetched, and the list with it but
+    // for the stock format: a new engine's files are new to the browser, and those it has are free.
     stores.paths.set("jake", [CMR10]);
     calls.length = 0;
     const later = scheduler(options);
     later.compiler.open(jake, opening);
     await settle();
-    expect(calls).toEqual([CMR10]);
+    expect(calls).toEqual([CMR10, ARTICLE]);
   });
 
   it("fetches a first visit's files when the browser's store fails", async () => {

@@ -196,20 +196,34 @@ async function get(url: string): Promise<Response> {
 
 /**
  * The engine's tree as the main thread needs it: its tag, the fonts the page is drawn with, and
- * whether the tree has a file at a path, which is all the prefetch may fetch.
+ * whether the tree has a file at a path, which is all the prefetch may fetch, and whether the fonts
+ * are reading it now, which the prefetch leaves to them.
  */
 async function loadTree(): Promise<{
   tag: string;
   fonts: FontLibrary;
   known: (path: string) => boolean;
+  reading: (path: string) => boolean;
 }> {
   const manifest = (await (await get(manifestUrl())).json()) as EngineManifest;
   const tag = engineTag(manifest);
-  const fonts = new FontLibrary(
-    new TexLiveIndex(manifest),
-    async (path) => new Uint8Array(await (await get(fileUrl(tag, path))).arrayBuffer()),
-  );
-  return { tag, fonts, known: (path) => Object.hasOwn(manifest.files, path) };
+  // The files on their way to the fonts. Safari sends a second request for a file still on its way,
+  // where Chrome waits for the first, so the prefetch leaves these to the fonts.
+  const reading = new Set<string>();
+  const fonts = new FontLibrary(new TexLiveIndex(manifest), async (path) => {
+    reading.add(path);
+    try {
+      return new Uint8Array(await (await get(fileUrl(tag, path))).arrayBuffer());
+    } finally {
+      reading.delete(path);
+    }
+  });
+  return {
+    tag,
+    fonts,
+    known: (path) => Object.hasOwn(manifest.files, path),
+    reading: (path) => reading.has(path),
+  };
 }
 
 /**
@@ -728,7 +742,7 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
       busy: setBusy,
     };
     const loaded = loadTree().then(
-      ({ tag, fonts, known }) => {
+      ({ tag, fonts, known, reading }) => {
         if (!live) return;
         setLibrary(fonts);
         fontsFor.current = fonts;
@@ -739,7 +753,9 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
           knownPath: known,
           // The compiler asks only for paths the tree has; this checks again, so that no path the
           // storage holds becomes a request of its own.
-          fetchFile: (path) => (known(path) ? fetchAhead(fileUrl(tag, path)) : Promise.resolve()),
+          fetchFile: async (path) => {
+            if (known(path) && !reading(path)) await fetchAhead(fileUrl(tag, path));
+          },
         });
         compiler.current = owned;
       },
