@@ -6,7 +6,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { check, GROUPS, type Group, HOSTED_CACHE, sampleOf, stage } from "./hosted-engine";
+import {
+  check,
+  GROUPS,
+  type Group,
+  HOSTED_CACHE,
+  sampleOf,
+  stage,
+  state,
+  treeDigest,
+} from "./hosted-engine";
 
 // A small invented tree, laid out as the bucket holds it, and a server that answers as the bucket's
 // address does, or as it would if something had gone wrong on the way.
@@ -76,8 +85,10 @@ describe("laying the engine out", () => {
   });
 });
 
-describe("checking what is served", () => {
+describe("what is served", () => {
   let server: Server | undefined;
+  /** The paths whose first request is dropped. */
+  const dropped = new Set<string>();
   afterEach(() => void server?.close());
 
   /** Serve what was staged, each reply's headers and body as `spoil` leaves them. */
@@ -86,7 +97,11 @@ describe("checking what is served", () => {
   ) => {
     await stage(dir, out);
     server = createServer((request, response) => {
-      const path = decodeURIComponent(request.url ?? "").replace(`/engine/${TAG}/`, "");
+      // As Cloudflare turns away a client that does not say what it is.
+      if (request.headers["user-agent"] === undefined) return void response.writeHead(403).end();
+      const { pathname } = new URL(request.url ?? "", "http://localhost");
+      const path = decodeURIComponent(pathname).replace(`/engine/${TAG}/`, "");
+      if (dropped.delete(path)) return void request.socket.destroy();
       const group = (Object.keys(GROUPS) as Group[]).find((each) =>
         existsSync(join(out, each, TAG, path)),
       );
@@ -114,6 +129,39 @@ describe("checking what is served", () => {
     expect(kinds.get(".sty")?.sent).toBeLessThan(STYLE.length / 4);
   });
 
+  it("asks again for a file whose connection was dropped", async () => {
+    dropped.add("busytex.wasm").add("files/texmf/a+b.sty");
+    expect((await check(dir, await serve(), ORIGIN)).wrong).toEqual([]);
+    expect(dropped.size).toBe(0);
+  });
+
+  describe("as an upload finds it", () => {
+    it("is new, then begun, and done only once the manifest is up", async () => {
+      const address = await serve();
+      expect(await state(dir, address)).toBe("done");
+      rmSync(join(out, "done"), { recursive: true });
+      expect(await state(dir, address)).toBe("begun");
+      rmSync(join(out, "begun"), { recursive: true });
+      expect(await state(dir, address)).toBe("new");
+    });
+
+    it("is refused when the tag was begun with another tree, finished or not", async () => {
+      const address = await serve();
+      // One digit of a date, which leaves the file its size, compressed or not.
+      write("files/texmf/a+b.sty", STYLE.replace("invented", "inventes"));
+      await expect(state(dir, address)).rejects.toThrow("bump LAYOUT");
+      rmSync(join(out, "done"), { recursive: true });
+      await expect(state(dir, address)).rejects.toThrow("bump LAYOUT");
+    });
+
+    it("is not known, and so not uploaded to, when the address answers anything else", async () => {
+      const address = await serve();
+      server?.removeAllListeners("request");
+      server?.on("request", (_, response) => void response.writeHead(403).end());
+      await expect(state(dir, address)).rejects.toThrow("answered 403");
+    });
+  });
+
   it("says when a page on the origin may not read the files", async () => {
     const { wrong } = await check(dir, await serve(), "https://elsewhere.example");
     expect(wrong).toHaveLength(5);
@@ -132,7 +180,7 @@ describe("checking what is served", () => {
         if (path.endsWith(".sty")) delete headers["content-encoding"];
         return body;
       },
-      "files/texmf/a+b.sty is not the file uploaded",
+      "files/texmf/a+b.sty came uncompressed; files/texmf/a+b.sty is not the file uploaded",
     ],
     [
       "an engine a browser would not compile as it comes",
@@ -150,8 +198,25 @@ describe("checking what is served", () => {
       },
       "files/texmf/empty.cfg Cache-Control is no-store",
     ],
+    [
+      "a TeX file sent whole, its compression undone on the way",
+      (headers, body, path) => {
+        if (!path.endsWith(".sty")) return body;
+        delete headers["content-encoding"];
+        return brotliDecompressSync(body);
+      },
+      "files/texmf/a+b.sty came uncompressed",
+    ],
+    [
+      "a cache that keeps nothing",
+      (headers, body) => {
+        headers["cf-cache-status"] = "DYNAMIC";
+        return body;
+      },
+      "nothing came from Cloudflare's cache: is its rule for this address on?",
+    ],
   ])("says which file is wrong, and how: %s", async (_, spoil, says) => {
-    expect((await check(dir, await serve(spoil), ORIGIN)).wrong).toEqual([says]);
+    expect((await check(dir, await serve(spoil), ORIGIN)).wrong.join("; ")).toBe(says);
   });
 });
 
@@ -161,4 +226,13 @@ it("samples every kind of file in the tree, spread over it", () => {
   );
   const sample = sampleOf({ files: { ...files, "/t/one.map": 1 } } as never, 4);
   expect(sample).toEqual(["/t/00.tfm", "/t/10.tfm", "/t/20.tfm", "/t/30.tfm", "/t/one.map"]);
+});
+
+it("fingerprints the files by path and content, and not the manifest, which may change", async () => {
+  const before = await treeDigest(dir);
+  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  write("manifest.json", JSON.stringify({ ...manifest, fontReader: "another" }));
+  expect(await treeDigest(dir)).toBe(before);
+  write("busytex.mjs", "export default () => 1;\n");
+  expect(await treeDigest(dir)).not.toBe(before);
 });

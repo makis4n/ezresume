@@ -3,8 +3,9 @@ name: files
 # The TeX engine and its files, uploaded to the bucket behind files.ezresume.dev, where the hosted
 # editor's builds fetch them (decisions 0101, 0102 and 0112). It runs only when a person starts it,
 # from the Actions tab or with `gh workflow run files.yml --ref <branch>`, and only when the engine
-# changes: a tag's files go up once and never change, so a tag that is all there is refused, and a
-# run stopped short is finished by the next.
+# changes. A tag's files go up once and never change: a run stopped short is finished by the next,
+# a run on a tag that is all there only checks it again, and another tree under the same tag is
+# refused.
 on:
   workflow_dispatch:
 
@@ -52,18 +53,17 @@ jobs:
       - run: pnpm --filter @resume-tools/editor fetch-engine
       - id: tag
         run: echo "tag=$(node apps/editor/scripts/hosted-engine.ts tag)" >> "$GITHUB_OUTPUT"
-      # The manifest under the tag goes up last, so its being there says that the rest is.
-      - name: Refuse a tag that is already up
+      # `new`, `begun` or `done`; it stops here when the tag was begun with another tree.
+      - name: Read what is already up
+        id: state
         run: |
-          status=$(curl -sS -o /dev/null -w '%{http_code}' "$ADDRESS$TAG/manifest.json?run=$GITHUB_RUN_ID")
-          case "$status" in
-            404) ;;
-            200) echo "::error::$TAG is already in the bucket, and its files never change. A changed engine needs a new LAYOUT in fetch-engine.ts."; exit 1 ;;
-            *) echo "::error::$ADDRESS answered $status, so whether $TAG is there is not known."; exit 1 ;;
-          esac
+          state=$(node apps/editor/scripts/hosted-engine.ts state "$ADDRESS")
+          echo "$TAG is $state."
+          echo "state=$state" >> "$GITHUB_OUTPUT"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
       - name: Lay the files out, compressed
+        if: steps.state.outputs.state != 'done'
         run: node apps/editor/scripts/hosted-engine.ts stage "$RUNNER_TEMP/hosted" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           UV_THREADPOOL_SIZE: 4
@@ -74,8 +74,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
       # A folder for each set of headers (`GROUPS` in hosted-engine.ts). `sync` skips what a run
-      # stopped short had sent, and nothing is ever deleted.
+      # stopped short had sent, which by the tree's fingerprint are these same files, and nothing is
+      # ever deleted.
       - name: Upload
+        if: steps.state.outputs.state != 'done'
         run: |
           aws configure set default.s3.max_concurrent_requests 64
           send() {
@@ -86,13 +88,15 @@ jobs:
               --cache-control "public, max-age=31536000, immutable" "$@"
           }
           started=$SECONDS
+          # First, whose files these are, so that no other tree's are ever added to them.
+          send begun text/plain
           send loader text/javascript --content-encoding br
           send engine application/wasm --content-encoding br
           send packed application/octet-stream --content-encoding br
           send plain application/octet-stream
           # Every file is counted before the manifest says that they are all there.
           sent=$(aws s3 ls "s3://$BUCKET/$FOLDER/$TAG/" --recursive | wc -l)
-          staged=$(find "$RUNNER_TEMP"/hosted/{loader,engine,packed,plain} -type f | wc -l)
+          staged=$(find "$RUNNER_TEMP"/hosted/{begun,loader,engine,packed,plain} -type f | wc -l)
           if [ "$sent" -ne "$staged" ]; then
             echo "::error::$sent files are in the bucket under $TAG, and $staged were to be."
             exit 1

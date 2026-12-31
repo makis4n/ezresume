@@ -25,13 +25,17 @@ font metric, a format, a style or a class would travel whole.
 - **The manifest ships with the app**, at `/engine/manifest.json`, whenever the address is set, and a
   build with the address set and no manifest stops. A copy under the tag goes up last: its being
   there says that every file of the tag is, which the `files` workflow reads before it uploads and
-  the `deploy` job (decision 0102) will before it deploys.
-- **A run stopped short is finished by the next.** Until the tag's manifest is up the workflow
-  uploads what is missing; once it is up the workflow refuses the tag. It counts the files in the
-  bucket before it sends the manifest, and never deletes one.
+  the `deploy` job (decision 0102) is to read before it deploys.
+- **A tag holds one tree.** A fingerprint of every file, by path and content, goes up first, as
+  `<tag>/tree.sha256`. A run stopped short is finished by the next only when its tree has the same
+  fingerprint, and a tag begun with another tree is refused: the changed tree needs a new `LAYOUT`,
+  and so a tag of its own. The `deploy` job is to make the same comparison before it deploys, so a
+  build never goes online against another tree's files. The workflow counts the files in the bucket
+  before it sends the manifest, and never deletes one.
 - **What is served is checked after each upload**, through the public address, as a page on the
   editor's origin asks: the engine and a sample of every kind of file, byte for byte, with their
-  headers, their size in transit and whether the cache kept them.
+  headers, that they come compressed, and that Cloudflare's cache keeps them. A run on a tag that is
+  all there only checks it again.
 - **The bucket's CORS** is `apps/editor/r2-cors.json`, the editor's origin and `vite preview`'s, set
   by the workflow. Cloudflare's cache keeps a reply for each origin, so one asked for with no
   origin does not stand in for the editor's.
