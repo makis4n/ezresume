@@ -533,7 +533,7 @@ their numbers.
 
 ### Stage 1. The editor online
 
-2. [ ] **The engine's files on R2.** The `files` workflow; the bucket's CORS, set with `wrangler`;
+2. [x] **The engine's files on R2.** The `files` workflow; the bucket's CORS, set with `wrangler`;
    its custom domain and its cache rule, which the owner sets up; the engine's base address as a
    build variable, in `.env.example`; the manifest shipped with the app. Measures the upload's
    time, the folder's size, and each kind of file's size in transit, and stores a file compressed
@@ -616,7 +616,7 @@ their numbers.
 
 ### Stage 4. Polish
 
-20. [ ] **How the editor looks.** Decision 0110, in a few pull requests, none of which changes what
+20. [x] **How the editor looks.** Decision 0110, in a few pull requests, none of which changes what
     the editor does beyond what the decision lists:
     1. the colours, the font, the two modes and their switch, and the documents list with its import
        box;

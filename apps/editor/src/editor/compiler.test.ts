@@ -1172,6 +1172,44 @@ describe("Compiler", () => {
     expect(s.engine().calls.filter((call) => call.startsWith("fetch"))).toHaveLength(2);
   });
 
+  it("fetches a first visit's files together, before TeX asks for the first of them", async () => {
+    const stores = new MemoryStores();
+    const calls: string[] = [];
+    const options = {
+      prefetch: stores.prefetchStore,
+      firstVisit: (template: string) => (template === "jake" ? [STOCK, ARTICLE, "/gone.sty"] : []),
+      knownPath: (path: string) => path !== "/gone.sty",
+      fetchFile: async (path: string) => void calls.push(path),
+    };
+    const s = scheduler(options);
+    s.compiler.open(jake, opening);
+    await settle();
+    // The stock format with them, which a first visit's dump reads, and nothing the tree has not.
+    expect(calls).toEqual([STOCK, ARTICLE]);
+    expect(s.engine().calls.at(-1)).toBe(`dump ${formatOf(opening)}`);
+    // Once the browser has noted what the template reads, that is what is fetched.
+    stores.paths.set("jake", [CMR10]);
+    calls.length = 0;
+    const later = scheduler(options);
+    later.compiler.open(jake, opening);
+    await settle();
+    expect(calls).toEqual([CMR10]);
+  });
+
+  it("fetches a first visit's files when the browser's store fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls: string[] = [];
+    const s = scheduler({
+      prefetch: { get: () => Promise.reject(new Error("closed")), add: async () => {} },
+      firstVisit: () => [ARTICLE],
+      knownPath: () => true,
+      fetchFile: async (path) => void calls.push(path),
+    });
+    s.compiler.open(jake, opening);
+    await settle();
+    expect(calls).toEqual([ARTICLE]);
+  });
+
   it("fetches ahead only what the tree has, whatever the store holds", async () => {
     const stores = new MemoryStores();
     // Anything on the origin can write the store: a path out of the tree, and one it lacks.

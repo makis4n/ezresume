@@ -99,6 +99,7 @@ import {
   titleOf,
 } from "./storage/store";
 import { curated } from "./templates/curated";
+import { firstVisitFiles } from "./templates/first-visit";
 import type { TemplatePackage } from "./templates/package";
 import { resolveTemplate, type Template } from "./templates/resolve";
 
@@ -734,6 +735,7 @@ function Editor({ sync, bar }: { sync: AccountSync | undefined; bar: HTMLElement
         owned = new Compiler(() => new EngineClient(), fonts, events, {
           formats: kept.formatsFor(tag),
           prefetch: kept.prefetch,
+          firstVisit: firstVisitFiles,
           knownPath: known,
           // The compiler asks only for paths the tree has; this checks again, so that no path the
           // storage holds becomes a request of its own.

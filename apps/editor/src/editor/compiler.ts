@@ -252,6 +252,11 @@ export interface CompilerOptions {
   /** Where the files each template reads are noted, for the prefetch of later sessions. */
   prefetch?: PrefetchStore;
   /**
+   * The files a template is known to read on a first visit, when the store has none noted for it
+   * yet: a built-in template's (`templates/first-visit.ts`), and none for any other.
+   */
+  firstVisit?: (template: string) => readonly string[];
+  /**
    * Fetch a TeX Live file, by its path, into the HTTP cache the worker's reads go through, and
    * drop it; without it, nothing is fetched ahead.
    */
@@ -443,6 +448,7 @@ export class Compiler {
   ) => Promise<DrawnPage[]>;
   private readonly formatStore: FormatStore | undefined;
   private readonly prefetchStore: PrefetchStore | undefined;
+  private readonly firstVisit: (template: string) => readonly string[];
   private readonly fetchFile: ((path: string) => Promise<unknown>) | undefined;
   private readonly knownPath: ((path: string) => boolean) | undefined;
   /** The fetches ahead asked for each template, by id, once per session. */
@@ -514,6 +520,7 @@ export class Compiler {
     this.draw = draw === undefined ? drawPages : (...args) => drawEach(draw, ...args);
     this.formatStore = options.formats;
     this.prefetchStore = options.prefetch;
+    this.firstVisit = options.firstVisit ?? (() => []);
     this.fetchFile = options.fetchFile;
     this.knownPath = options.knownPath;
   }
@@ -1315,7 +1322,12 @@ export class Compiler {
     let asked = this.prefetched.get(pkg.id);
     if (asked === undefined) {
       asked = this.ask("read the files to fetch ahead", () => store.get(pkg.id), [] as string[])
-        .then((paths) => {
+        .then((noted) => {
+          // Nothing noted is a first visit, or a store that did not answer. TeX would then ask for
+          // a few hundred files one at a time, each a round trip to wherever the nearest copy is:
+          // up to a minute where Cloudflare has none near by, against a second for all of them
+          // together (decision 0113).
+          const paths = noted.length > 0 ? noted : this.firstVisit(pkg.id);
           for (const path of paths) if (known(path)) fetchFile(path).catch(() => {});
         })
         .catch((error: unknown) => console.warn("The files could not be fetched ahead", error));

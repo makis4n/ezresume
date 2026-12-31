@@ -55,9 +55,18 @@ export function engineCompressed(): Compressed {
   };
 }
 
-/** The tree's fonts as a new page or worker reads them: a library of their own, read from disk. */
-export function treeFonts(manifest: EngineManifest): FontLibrary {
-  return new FontLibrary(new TexLiveIndex(manifest), async (path) => treeFile(path));
+/**
+ * The tree's fonts as a new page or worker reads them: a library of their own, read from disk.
+ * `onRead` hears each file it reads, by its path.
+ */
+export function treeFonts(
+  manifest: EngineManifest,
+  onRead: (path: string) => void = () => {},
+): FontLibrary {
+  return new FontLibrary(new TexLiveIndex(manifest), async (path) => {
+    onRead(path);
+    return treeFile(path);
+  });
 }
 
 /**

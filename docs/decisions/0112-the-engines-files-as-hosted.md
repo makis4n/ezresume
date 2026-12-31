@@ -47,7 +47,12 @@ font metric, a format, a style or a class would travel whole.
   changes.
 - A file read from the bucket by hand has to be decompressed by its `Content-Encoding`.
 - A changed way of compressing changes nothing already up: it needs a new tag.
-- The workflow can run only once it is on `main`, as GitHub starts by hand only what is there, so
-  the first upload's time and the sizes in transit are recorded after the pull request that adds
-  it.
+- The workflow can run only from the day it is on `main`, as GitHub starts by hand only what is there.
+- **Measured** on 31 December 2026, the first upload from a GitHub runner and the rest from Stockholm,
+  in a clean Chrome profile with a production build under `vite preview`. The upload took 43 minutes
+  for 28,660 files, 4 more to compress them, and its check passed. The three built-in templates draw
+  from `https://files.ezresume.dev`. A first visit downloads 12.9 MB of the engine's files for Jake's
+  Resume, 14.3 MB for AltaCV and 16.6 MB for Awesome-CV, with 0.9 MB of the app's own, against the
+  30 MB target. A second one downloads none of them and shows the page in about a second. How long a
+  first visit takes is decision 0113's.
 - The account's id is an Actions variable, `CLOUDFLARE_ACCOUNT_ID`. It is not a secret.
