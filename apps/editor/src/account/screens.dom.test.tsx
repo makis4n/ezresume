@@ -19,6 +19,7 @@ import {
   addDetail,
   CHANGED_ON_DEVICE,
   copiedNotice,
+  NOT_SAVING_YET,
   PLACE_MARKS,
   REFUSED_WHY,
   SAVING_NOTICE,
@@ -342,6 +343,22 @@ describe("the first save's notice", () => {
     const store = new DocumentStore();
     expect(await store.wasTold(USER)).toBe(true);
     await store.close();
+  });
+
+  it("can be left for later, with nothing sent, and is brought back from the menu", async () => {
+    await before(async (store) => void (await made(store, "Ada")), { told: false });
+    await signedIn();
+    await click("Not now");
+    expect(host.textContent).not.toContain(SAVING_NOTICE);
+    // It stays unread: nothing is sent or asked, and the header says so.
+    expect(line()).toBe(NOT_SAVING_YET);
+    expect(net.servers).toEqual([]);
+    expect(accounts().calls).toEqual([]);
+    await click("Save my documents to it");
+    expect(host.textContent).toContain(SAVING_NOTICE);
+    expect(accounts().calls).toEqual([]);
+    await click("Save to my account");
+    expect(accounts().count("list")).toBe(1);
   });
 });
 

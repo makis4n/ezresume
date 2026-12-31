@@ -282,6 +282,9 @@ export const SYNC_SAVED = "Saved to your account";
 export const SYNC_OFFLINE = "Offline: your changes are kept in this browser";
 export const SYNC_NOT_ALL = "Some documents could not be saved to your account";
 
+/** The same line while the first save's notice is put away with "Not now": nothing is sent yet. */
+export const NOT_SAVING_YET = "Not saving to your account yet";
+
 /** The first save's notice (decision 0091): its title, and what is sent and kept, in plain words. */
 export const SAVING_TITLE = "Saving to your account";
 export const SAVING_NOTICE =

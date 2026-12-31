@@ -18,6 +18,7 @@ import {
   SENDING_NOTICE,
   SETTING_LABEL,
 } from "../pdf/consent";
+import "./PdfReading.css";
 
 /**
  * The answer as kept in `store`, and a way to change it that keeps it there first. Another tab of
@@ -50,7 +51,8 @@ export function usePdfConsent(
 
 /**
  * The question, asked once: what is sent, what is kept, and the two answers; and, in the import's
- * flow (item 14), a way to stop the import without answering, which keeps no answer.
+ * flow (item 14), a way to stop the import without answering, which keeps no answer. The two
+ * answers look alike, so that neither is pressed for how it looks.
  */
 export function PdfReadingQuestion({
   onAnswer,
@@ -62,25 +64,22 @@ export function PdfReadingQuestion({
   const title = useId();
   const detail = useId();
   return (
-    <section role="dialog" aria-labelledby={title} aria-describedby={detail}>
+    <section role="dialog" className="ask" aria-labelledby={title} aria-describedby={detail}>
       <h2 id={title}>{CONSENT_QUESTION}</h2>
       <p id={detail}>{CONSENT_DETAIL}</p>
-      <p>
+      <div className="actions">
         <button type="button" onClick={() => onAnswer("yes")}>
           {CONSENT_YES}
-        </button>{" "}
+        </button>
         <button type="button" onClick={() => onAnswer("no")}>
           {CONSENT_NO}
         </button>
         {onCancel && (
-          <>
-            {" "}
-            <button type="button" onClick={onCancel}>
-              Cancel
-            </button>
-          </>
+          <button type="button" className="quiet" onClick={onCancel}>
+            Cancel
+          </button>
         )}
-      </p>
+      </div>
     </section>
   );
 }
@@ -109,5 +108,9 @@ export function PdfReadingSetting({
 
 /** The one line an import says while the answer is yes. */
 export function PdfSendingNotice() {
-  return <p role="status">{SENDING_NOTICE}</p>;
+  return (
+    <p role="status" className="muted">
+      {SENDING_NOTICE}
+    </p>
+  );
 }

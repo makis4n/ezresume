@@ -1,0 +1,11 @@
+/* The question about a PDF's text (decisions 0047 and 0110). */
+
+.ask {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+
+.ask p {
+  margin: 0;
+}

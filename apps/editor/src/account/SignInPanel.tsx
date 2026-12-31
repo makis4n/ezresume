@@ -60,16 +60,20 @@ export function SignInPanel({
   onClose,
 }: SignInPanelProps) {
   return (
-    <section aria-labelledby="sign-in-title" style={{ maxWidth: "28rem" }}>
-      <h2 id="sign-in-title">Sign in</h2>
-      {notice && <p role="alert">{notice}</p>}
-      <EmailLink onSend={onSendLink} />
-      <WithPassword onSignIn={onSignIn} onSignUp={onSignUp} onSendReset={onSendReset} />
-      <p>
-        <button type="button" onClick={onClose}>
+    <section aria-labelledby="sign-in-title" className="account-card">
+      <div className="account-title">
+        <h2 id="sign-in-title">Sign in</h2>
+        <button type="button" className="quiet" onClick={onClose}>
           Close
         </button>
-      </p>
+      </div>
+      {notice && (
+        <p role="alert" className="problem">
+          {notice}
+        </p>
+      )}
+      <EmailLink onSend={onSendLink} />
+      <WithPassword onSignIn={onSignIn} onSignUp={onSignUp} onSendReset={onSendReset} />
     </section>
   );
 }
@@ -99,7 +103,7 @@ function EmailLink({ onSend }: { onSend(email: string): Promise<string | undefin
 
   if (step.step === "sent")
     return (
-      <div role="status">
+      <div role="status" className="account-sent">
         <h3>Check your email</h3>
         <p>
           We sent a sign-in link to <strong>{step.email}</strong>. Open it in this browser to sign
@@ -113,21 +117,27 @@ function EmailLink({ onSend }: { onSend(email: string): Promise<string | undefin
   return (
     <form noValidate onSubmit={(event) => void send(event)}>
       <p>{EMAIL_LINK_NOTE}</p>
-      <label>
-        Email{" "}
-        <input
-          type="email"
-          name="email"
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          disabled={step.sending}
-        />
-      </label>{" "}
-      <button type="submit" disabled={step.sending}>
+      <div className="account-field">
+        <label>
+          Email{" "}
+          <input
+            type="email"
+            name="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={step.sending}
+          />
+        </label>
+      </div>
+      <button type="submit" className="main" disabled={step.sending}>
         {step.sending ? "Sending…" : "Email me a link"}
       </button>
-      {step.message && <p role="alert">{step.message}</p>}
+      {step.message && (
+        <p role="alert" className="problem">
+          {step.message}
+        </p>
+      )}
     </form>
   );
 }
@@ -149,7 +159,7 @@ export function PasswordField({
 }) {
   const hint = useId();
   return (
-    <p>
+    <div className="account-field">
       <label>
         {label}{" "}
         <input
@@ -161,13 +171,8 @@ export function PasswordField({
           {...(fresh ? { "aria-describedby": hint } : {})}
         />
       </label>
-      {fresh && (
-        <>
-          <br />
-          <small id={hint}>{PASSWORD_HINT}</small>
-        </>
-      )}
-    </p>
+      {fresh && <small id={hint}>{PASSWORD_HINT}</small>}
+    </div>
   );
 }
 
@@ -221,7 +226,7 @@ function WithPassword({
 
   if (step.step === "done")
     return (
-      <div role="status">
+      <div role="status" className="account-sent account-or">
         {step.mode === "signUp" ? (
           <>
             <h3>Check your email to confirm</h3>
@@ -256,11 +261,11 @@ function WithPassword({
   const pending =
     mode === "signIn" ? "Signing in…" : mode === "signUp" ? "Making account…" : "Sending…";
   return (
-    <form noValidate onSubmit={(event) => void send(event)}>
+    <form className="account-or" noValidate onSubmit={(event) => void send(event)}>
       <h3>{title}</h3>
       {mode === "reset" && <p>We email you a link to set a new password.</p>}
       {mode === "signUp" && <p>{MAKE_ACCOUNT_NOTE}</p>}
-      <p>
+      <div className="account-field">
         <label>
           Email{" "}
           <input
@@ -272,7 +277,7 @@ function WithPassword({
             disabled={sending}
           />
         </label>
-      </p>
+      </div>
       {mode === "signIn" && (
         <PasswordField
           label="Password"
@@ -285,23 +290,42 @@ function WithPassword({
       <button type="submit" disabled={sending}>
         {sending ? pending : submit}
       </button>
-      {step.step === "form" && step.message && <p role="alert">{step.message}</p>}
-      <p>
+      {step.step === "form" && step.message && (
+        <p role="alert" className="problem">
+          {step.message}
+        </p>
+      )}
+      <div className="account-others">
         {mode !== "reset" && (
-          <button type="button" onClick={() => switchTo("reset")} disabled={sending}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => switchTo("reset")}
+            disabled={sending}
+          >
             Forgot your password?
           </button>
-        )}{" "}
+        )}
         {mode === "signIn" ? (
-          <button type="button" onClick={() => switchTo("signUp")} disabled={sending}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => switchTo("signUp")}
+            disabled={sending}
+          >
             Make an account
           </button>
         ) : (
-          <button type="button" onClick={() => switchTo("signIn")} disabled={sending}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => switchTo("signIn")}
+            disabled={sending}
+          >
             I have an account
           </button>
         )}
-      </p>
+      </div>
     </form>
   );
 }

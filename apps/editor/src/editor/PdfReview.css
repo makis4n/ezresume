@@ -1,0 +1,124 @@
+/*
+ * The review of a resume read from a PDF (decision 0110): the editor's own layout, with what to
+ * check over the page, and the PDF beside it in the side panel, a tab from what was read.
+ */
+
+/* The title says what the screen is, so it wraps where a document's own is cut short. */
+.app .review-bar h1 {
+  white-space: normal;
+}
+
+.review-intro {
+  display: grid;
+  gap: 1rem;
+}
+
+.review-intro p {
+  margin: 0;
+}
+
+.review-flags {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.review-flags:has(li) {
+  border-color: var(--warning);
+}
+
+.app .review-flags h2 {
+  font-size: 1.0625rem;
+}
+
+.app .review-flags:has(li) h2 {
+  color: var(--warning);
+}
+
+.review-flags :is(p, ul) {
+  margin: 0;
+}
+
+.review-flags ul {
+  display: grid;
+  gap: 0.375rem;
+  padding-left: 1.25rem;
+}
+
+/* The templates: a row of choices, each with its line under its name. */
+.app .review-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.app .review-templates legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+}
+
+.review-templates label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 0.125rem 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.review-templates label:hover {
+  background: var(--hover);
+}
+
+.review-templates label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.review-templates input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.125rem 0 0;
+}
+
+.review-templates .muted {
+  grid-column: 2;
+  font-weight: 400;
+}
+
+.review-pdf {
+  display: grid;
+  gap: 1rem;
+}
+
+.review-pdf p {
+  margin: 0;
+}
+
+.review-pdf img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* The PDF is read against the page, so its panel takes the width the page leaves. */
+@media (min-width: 78.01rem) {
+  .review .editor-side {
+    width: clamp(25rem, 100vw - 56rem, 44rem);
+  }
+}
+
+/* What the page's overlay is placed against. */
+.review-paper {
+  position: relative;
+}

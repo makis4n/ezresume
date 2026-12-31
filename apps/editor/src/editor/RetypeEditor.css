@@ -1,0 +1,22 @@
+/* The small editor of a locked part's words, which floats over the page (decision 0110). */
+
+.retype {
+  display: grid;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 26rem;
+  max-width: 80vw;
+  padding: 0.75rem;
+}
+
+.retype strong {
+  font-size: 0.875rem;
+}
+
+.retype input {
+  width: 100%;
+}
+
+.retype .actions {
+  gap: 0.375rem;
+}

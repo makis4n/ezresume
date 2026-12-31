@@ -7,13 +7,9 @@
 
 .top:has(.bar) {
   position: sticky;
-  /* Over whatever lies on the page, the retype's small editor included (`Page.tsx`). */
-  z-index: 3;
   top: 0;
   box-sizing: border-box;
   min-height: 3.75rem;
-  max-height: 100vh;
-  overflow-y: auto;
 }
 
 /* What the keyboard reaches stops under the bar, not behind it. */
@@ -106,17 +102,6 @@
   margin: 0 auto;
 }
 
-.editor-desk > p {
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.editor-desk > p[role="alert"] {
-  border-color: var(--danger);
-}
-
 .editor-desk .page {
   box-shadow: var(--shadow);
 }
@@ -164,8 +149,7 @@
   }
 
   .top:has(.bar) {
-    position: static;
-    max-height: none;
+    position: relative;
     padding: 0.5rem 1rem;
   }
 

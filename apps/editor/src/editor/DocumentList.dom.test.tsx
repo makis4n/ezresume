@@ -172,7 +172,7 @@ describe("the document list's way in", () => {
   it("shows a step that compiles nothing, as a PDF's reading, without a count", () => {
     rendered({ importing: { label: "Reading the PDF" } });
     const status = host.querySelector('[role="status"]');
-    expect(status?.textContent).toBe("Reading the PDF… Cancel");
+    expect(status?.textContent).toBe("Reading the PDF…");
     expect(picker()).toBeNull();
     act(() => buttonNamed("Cancel").click());
     expect(calls.cancelled).toBe(1);

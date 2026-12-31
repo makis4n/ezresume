@@ -20,7 +20,7 @@ import { DocumentList } from "./DocumentList";
 import type { Document } from "./document";
 import { usePdfConsent } from "./PdfReading";
 import { CANCEL, CONTENT_NOT_LOOK, CREATE, FLAGS_TITLE, PdfReview } from "./PdfReview";
-import { type PdfImportDeps, usePdfImport } from "./pdf-import";
+import { PDF_NOT_KEPT, type PdfImportDeps, usePdfImport } from "./pdf-import";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -257,6 +257,22 @@ describe("importing a resume from a PDF, through the review", () => {
     expect(page?.getAttribute("src")).toBe("blob:invented-page");
   });
 
+  it("shows the PDF beside the page first, and what was read of it in the panel's other tab", async () => {
+    rig.consent.set("no");
+    await choose();
+    const showing = () =>
+      [...host.querySelectorAll<HTMLElement>('[role="tabpanel"]')].filter((each) => !each.hidden);
+    const picture = host.querySelector('img[alt="Page 1 of your PDF"]');
+    expect(showing()).toHaveLength(1);
+    expect(showing()[0]?.contains(picture)).toBe(true);
+    const tab = host.querySelector<HTMLElement>('[role="tab"][data-tab="What was read"]');
+    if (tab === null) throw new Error("no tab for what was read");
+    await click(tab);
+    expect(showing()).toHaveLength(1);
+    expect(showing()[0]?.contains(picture)).toBe(false);
+    expect(showing()[0]?.textContent).toContain("Phone");
+  });
+
   it("creates an ordinary document of the template picked, with the corrections made", async () => {
     rig.consent.set("no");
     await choose();
@@ -291,6 +307,28 @@ describe("importing a resume from a PDF, through the review", () => {
     await choose();
     expect(review()).toBe(true);
     expect(rig.opened.at(-1)?.template).toBe("jake");
+  });
+
+  it("brings why the document could not be created into view, wherever the page is scrolled", async () => {
+    rig.consent.set("no");
+    await choose();
+    rig.store.create = async () => {
+      throw new Error("the browser refused");
+    };
+    const shown: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.textContent);
+    };
+    try {
+      await click(button(CREATE));
+      expect(host.querySelector('[role="alert"]')?.textContent).toBe(PDF_NOT_KEPT);
+      expect(shown).toEqual([PDF_NOT_KEPT]);
+      // And again when it fails again, though the words are the same.
+      await click(button(CREATE));
+      expect(shown).toEqual([PDF_NOT_KEPT, PDF_NOT_KEPT]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   it("keeps nothing when cancelled at the question or during the reading", async () => {

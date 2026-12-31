@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { NATIVE_UNDO } from "./undo";
+import "./RetypeEditor.css";
 
 /** The editor's title, which names what it changes. */
 export const RETYPE_TITLE = "Change this part's words";
@@ -48,15 +49,6 @@ export interface RetypeEditorProps {
   onCancel: () => void;
 }
 
-const BOX = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "6px",
-  width: "24rem",
-  maxWidth: "80vw",
-  padding: "8px",
-} as const;
-
 export function RetypeEditor({
   pieces,
   ready,
@@ -77,7 +69,6 @@ export function RetypeEditor({
       className="retype float"
       aria-label={RETYPE_TITLE}
       {...{ [NATIVE_UNDO]: "" }}
-      style={BOX}
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && !checking) onKeep(texts);
@@ -111,9 +102,11 @@ export function RetypeEditor({
       ) : !ready ? (
         <p role="status">{WAITING}</p>
       ) : message !== undefined ? (
-        <p role="alert">{message}</p>
+        <p role="alert" className="problem">
+          {message}
+        </p>
       ) : null}
-      <div style={{ display: "flex", gap: "6px" }}>
+      <div className="actions">
         <button type="submit" disabled={!ready || checking}>
           Keep
         </button>

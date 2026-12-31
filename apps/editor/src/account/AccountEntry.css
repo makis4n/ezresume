@@ -1,0 +1,195 @@
+/*
+ * The account in the header (decision 0110): its line and menu, and what it asks and says. What it
+ * asks opens as a card under the header's end, over the screen, so that nothing on the screen
+ * moves; what it only says is a line of the header's own.
+ */
+
+.account {
+  display: contents;
+}
+
+.account-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 0.75rem;
+}
+
+.account > p {
+  flex-basis: 100%;
+  margin: 0.125rem 0 0.25rem;
+  text-align: end;
+}
+
+.account > p.problem {
+  justify-content: flex-end;
+}
+
+/* The menu's own button, which says whose account it is. */
+.app .account-menu > summary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 16rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.account-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.app .account-menu > summary:hover,
+.account-menu[open] > summary {
+  background: var(--hover);
+}
+
+.account-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The cards: under the header, at its end, one under the other. */
+.account-cards,
+.account-choices {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 1.5rem;
+  box-sizing: border-box;
+  overflow-y: auto;
+  max-height: calc(100vh - var(--top, 3.75rem) - 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.account-cards {
+  width: min(27rem, calc(100vw - 2rem));
+}
+
+.account-cards:empty {
+  display: none;
+}
+
+.account-choices {
+  z-index: 1;
+  display: grid;
+  gap: 0.25rem;
+  width: min(18rem, calc(100vw - 2rem));
+  padding: 0.5rem;
+}
+
+.app .account-choices button {
+  justify-content: flex-start;
+  border-color: transparent;
+  color: var(--text);
+}
+
+/* The whole address, which the menu's button may cut short. */
+.account-email {
+  overflow-wrap: anywhere;
+}
+
+.account-choices .account-email {
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+.account-choices .muted {
+  padding: 0.5rem 0.875rem;
+  border-top: 1px solid var(--line);
+}
+
+.account-card {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.account-card + .account-card {
+  border-top: 1px solid var(--line);
+}
+
+.account-card :where(p, h2, h3) {
+  margin: 0;
+}
+
+.account-card :where(p) {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+/* A card's title, with its way out at the end. */
+.account-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app .account-title button {
+  margin: -0.25rem -0.75rem -0.25rem 0;
+}
+
+.account-card form,
+.account-sent {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.app .account-card form > button {
+  width: 100%;
+}
+
+.account-sent > button {
+  justify-self: start;
+}
+
+.account-field {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.account-field label {
+  display: grid;
+  gap: 0.375rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.account-field small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+/* The second way in, apart from the first. */
+.account-or {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.account-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+@media (max-width: 48rem) {
+  .account-cards,
+  .account-choices {
+    right: 1rem;
+  }
+}

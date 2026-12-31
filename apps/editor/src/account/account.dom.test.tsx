@@ -480,6 +480,50 @@ describe("a stored session", () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
+  it("puts its menu away on Escape, on a press anywhere else, and once a choice is made", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(session()));
+    const { load } = fake({ session: session() });
+    await entry(new Account({ load }));
+    const menu = () => host.querySelector<HTMLDetailsElement>("details.account-menu");
+    const summary = () => host.querySelector<HTMLElement>("details.account-menu > summary");
+    const open = async () => {
+      await act(async () => summary()?.click());
+      await settle();
+      expect(menu()?.open).toBe(true);
+    };
+    const send = async (event: Event, to: EventTarget = document.body) => {
+      await act(async () => void to.dispatchEvent(event));
+      await settle();
+    };
+    await open();
+    // A press inside it is a choice being made, not a press elsewhere.
+    await send(new Event("pointerdown", { bubbles: true }), button("Sign out"));
+    expect(menu()?.open).toBe(true);
+    act(() => button("Sign out")?.focus());
+    await send(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(menu()?.open).toBe(false);
+    expect(document.activeElement).toBe(summary());
+    await open();
+    await send(new Event("pointerdown", { bubbles: true }));
+    expect(menu()?.open).toBe(false);
+    // The keyboard's leaving it closes it, and Escape typed elsewhere leaves the focus there.
+    await open();
+    const elsewhere = document.createElement("input");
+    document.body.append(elsewhere);
+    act(() => summary()?.focus());
+    await act(async () => elsewhere.focus());
+    expect(menu()?.open).toBe(false);
+    await act(async () => summary()?.click());
+    await send(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }), elsewhere);
+    expect(menu()?.open).toBe(false);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+    await open();
+    await click("Change password");
+    expect(menu()?.open).toBe(false);
+    expect(host.textContent).toContain("Change your password");
+  });
+
   it("signs out of this browser when the server cannot be reached to refresh the session", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(session()));
     const { load } = fake({

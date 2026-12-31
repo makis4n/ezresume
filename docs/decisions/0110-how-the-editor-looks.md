@@ -58,6 +58,14 @@ chose one look in two modes, light and dark.
   - *Editor*: a bar with the way back, the title and where it is saved, undo, redo and the
     download; the page in the middle; and the side panel in two tabs, **Content** (sections, header,
     links) and **Style** (type, accent colour, spacing, page).
+- **The other screens follow these two.** What the account asks, signing in included, opens as a
+  card under the header's end, over the screen, so nothing on the screen moves; its menu is there
+  too. Each card can be put away, the first save's notice (decision 0091) with "Not now", which
+  sends nothing and leaves it in the menu. An import's progress, its report and the question about a
+  PDF's text are cards. A PDF's review has the editor's layout: its title and its two ways out in
+  the bar, what to check over the page, and a side panel in two tabs, **Your PDF** and **What was
+  read**, since the PDF, the page and the panel side by side fit no common window. A problem is in
+  the danger colour and carries a mark.
 - **Two things on screen today go**: the engines' names in the template chooser, which mean nothing
   to a person who never sees LaTeX, and the milliseconds in the status line, which the measuring
   pages keep. The mockup leaves out each section's Role menu; the editor keeps it, inside the

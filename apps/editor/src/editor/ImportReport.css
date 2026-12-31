@@ -1,0 +1,65 @@
+/* An import's report (decision 0110): what came out editable, what did not, and the choice. */
+
+.report {
+  display: grid;
+  gap: 1rem;
+}
+
+.report p {
+  margin: 0;
+  max-width: 44rem;
+}
+
+.report-first {
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+/* The share editable, drawn: the first line says it in words. */
+.report-share {
+  overflow: hidden;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.report-share > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--button);
+}
+
+.report-part {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.report-part > p {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.report ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+  font-size: 0.9375rem;
+}
+
+.report li {
+  padding: 0.5rem 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.report li + li {
+  border-top: 1px solid var(--line);
+}
+
+.report-choice {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
