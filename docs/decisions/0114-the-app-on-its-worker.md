@@ -35,9 +35,9 @@ what a first deploy does to a domain that already has DNS records.
   (decision 0112). A newer commit that touched nothing of the editor's does not stop it, which
   narrows decision 0102's "still `main`'s head": such a commit deploys nothing itself. After it
   deploys, it asks the site for every file of the build and its policy.
-- **The first deploy takes the domain over.** `ezresume.dev` has an address record from the registrar's
-  parking page. In CI, `wrangler` replaces such a record with the Worker's without asking. The
-  records for `www` and `*` stay.
+- **The first deploy takes the domain over.** `ezresume.dev` had an address record from the registrar's
+  parking page. `wrangler` asks Cloudflare to replace such a record, and Cloudflare refused, so the
+  record was deleted in the dashboard and the deploy run again. The records for `www` and `*` stay.
 
 ## Consequences
 
@@ -54,3 +54,18 @@ what a first deploy does to a domain that already has DNS records.
 - A page left open over a deploy asks for files that are gone, and a template or an import it has not
   loaded yet fails until the page is reloaded. Saying so belongs to the milestone's messages for when
   a service is down.
+- Online since 1 January 2027, and walked there the same way with the same result. Each built-in
+  template's first page, from the click on a card, in a clean Chrome profile in Stockholm:
+
+  | Template | No engine file cached nearby | All cached nearby | The page again | Engine files |
+  |---|---|---|---|---|
+  | Jake's Resume | 4.3 s | 1.3 to 2.0 s | 0.9 s | 12.9 MB |
+  | AltaCV | 5.4 to 5.9 s | 1.7 to 1.8 s | 1.1 s | 14.3 MB |
+  | Awesome-CV | 4.8 s | 1.7 to 1.8 s | 1.4 s | 16.6 MB |
+
+  The documents list shows 0.2 to 0.4 s after the address is opened, and the app itself is 0.9 MB.
+  The first column asked for every engine file under an address Cloudflare had no copy of, which
+  also turned the browser's own cache off, so a file asked for twice was fetched twice: a reader
+  waits no longer than that. A first `.tex` import with nothing cached nearby is not measured.
+- Cloudflare adds a header that asks the browser to report failed connections to it. It carries no
+  resume content, and the privacy page (the milestone's item 4) says so or the zone turns it off.
