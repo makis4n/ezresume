@@ -29,7 +29,7 @@ import { request as httpsRequest } from "node:https";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { brotliCompress, brotliDecompressSync, constants } from "node:zlib";
+import { brotliCompress, brotliDecompressSync, constants, gunzipSync } from "node:zlib";
 import type { EngineManifest } from "../src/engine/manifest.ts";
 import { engineTag } from "../src/engine/urls.ts";
 
@@ -199,6 +199,13 @@ function askOnce(url: string, origin?: string): Promise<Reply> {
   });
 }
 
+/** A reply's body as it was before it was compressed, at rest or, as Cloudflare does text, on the way. */
+function plain({ headers, body }: Reply): Buffer {
+  const encoding = headers["content-encoding"];
+  if (encoding === "br") return brotliDecompressSync(body);
+  return encoding === "gzip" ? gunzipSync(body) : body;
+}
+
 /** A file's URL under the tag at `address`. */
 const under = (address: string, tag: string, path: string) =>
   `${address.replace(/\/?$/, "/")}${encodeURIComponent(tag)}/${path
@@ -218,7 +225,7 @@ export async function state(dir: string, address: string): Promise<"new" | "begu
     const reply = await ask(`${under(address, tag, path)}?now=${Date.now()}`);
     if (reply.status !== 200 && reply.status !== 404)
       throw new Error(`${address} answered ${reply.status}, so what it holds is not known`);
-    return reply.status === 200 ? reply.body.toString() : undefined;
+    return reply.status === 200 ? plain(reply).toString() : undefined;
   };
   const [digest, manifest] = [await now(DIGEST), await now(MANIFEST)];
   if (digest === undefined && manifest === undefined) return "new";

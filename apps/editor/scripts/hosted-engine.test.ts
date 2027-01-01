@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { brotliDecompressSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   check,
@@ -22,6 +22,8 @@ import {
 
 const TAG = "invented-3";
 const ORIGIN = "https://editor.example";
+/** How the address compresses text on the way, as Cloudflare does by default. */
+let onTheWay: "br" | "gzip" | undefined = "br";
 const STYLE = "\\ProvidesPackage{invented}\n".repeat(80);
 /** Bytes that no compression shortens, as a Type 1 font's are. */
 const DENSE = new Uint8Array(
@@ -42,6 +44,7 @@ const write = (path: string, content: string | Uint8Array) => {
 };
 
 beforeEach(() => {
+  onTheWay = "br";
   const root = mkdtempSync(join(tmpdir(), "hosted-engine-"));
   dir = join(root, "engine");
   out = join(root, "hosted");
@@ -114,7 +117,12 @@ describe("what is served", () => {
         ...(request.headers.origin === ORIGIN ? { "access-control-allow-origin": ORIGIN } : {}),
         "cf-cache-status": "HIT",
       };
-      const body = spoil(headers, staged(group, path), path);
+      let body = spoil(headers, staged(group, path), path);
+      // Cloudflare compresses text on the way for a client that takes it, as it does the fingerprint.
+      if (type === "text/plain" && onTheWay !== undefined) {
+        headers["content-encoding"] = onTheWay;
+        body = onTheWay === "br" ? brotliCompressSync(body) : gzipSync(body);
+      }
       response.writeHead(200, headers).end(body);
     });
     await new Promise<void>((up) => server?.listen(0, "127.0.0.1", up));
@@ -136,6 +144,14 @@ describe("what is served", () => {
   });
 
   describe("as an upload finds it", () => {
+    it.each(["br", "gzip", undefined] as const)(
+      "is this tree's, whether its fingerprint comes as %s or as it is",
+      async (encoding) => {
+        onTheWay = encoding;
+        expect(await state(dir, await serve())).toBe("done");
+      },
+    );
+
     it("is new, then begun, and done only once the manifest is up", async () => {
       const address = await serve();
       expect(await state(dir, address)).toBe("done");
