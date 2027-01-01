@@ -1,42 +1,45 @@
 /**
- * The hosted editor's Worker (decisions 0101 and 0114). Cloudflare serves the app's files itself and
- * runs this code for `/v1/*` alone (`run_worker_first` in `../wrangler.jsonc`), whose one route is
- * the reading service's, `POST /v1/label` (`../src/service/label.ts`).
+ * The hosted editor's Worker (decisions 0101 and 0114). Cloudflare serves the build's files itself,
+ * and runs this code for `/v1/*` and for an address with no file (`../wrangler.jsonc`):
  *
- * The route is not open yet: it has nowhere to count requests and no model, so it refuses every one,
- * before it reads the body, and the page's own rules read the PDF. The store, the bot check and
- * the models come together with decision 0103, in the milestone's item 6. It keeps nothing it is
- * sent, and its log takes fixed lines alone, which nothing stores.
+ * - `POST /v1/label`, the reading service's route (`../src/service/label.ts`), is not open yet. It
+ *   says that there is no model to ask, before it reads the body, and the page's own rules read the
+ *   PDF. The model, the count of requests and the bot check come together with decision 0103, in the
+ *   milestone's item 6.
+ * - A file of another build, which a page left open over a deploy may ask for, is not there. It is a
+ *   404 that nothing keeps: answered with the app's page, as other addresses are, the browser would
+ *   keep that page as the script for a year.
+ * - Any other address is the app's, and shows its page.
  *
- * It runs on Workers, so this folder has a `tsconfig.json` with their types and no DOM or Node.
+ * It keeps and logs nothing it is sent. It runs on Workers, so this folder has a `tsconfig.json` with
+ * their types and no DOM or Node.
  */
 
-import { handleLabel, LABEL_LIMITS, LABEL_ROUTE } from "../src/service/label.ts";
-import type { RateStore } from "../src/service/rate.ts";
+import { LABEL_ROUTE, LABEL_SAYS } from "../src/service/label.ts";
 
-/** A store that counts nothing, which the route answers by refusing what it cannot count. */
-const NOT_OPEN: RateStore = {
-  get: () => Promise.reject(new Error("the route is not open yet")),
-  put: () => Promise.reject(new Error("the route is not open yet")),
-};
+interface Env {
+  /** The build's files, with the headers of `../public/_headers`. */
+  ASSETS: { fetch(request: Request): Promise<Response> };
+}
+
+const refuse = (status: number, error: string) =>
+  Response.json(
+    { error },
+    { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },
+  );
 
 export default {
-  async fetch(request: Request): Promise<Response> {
-    if (new URL(request.url).pathname !== LABEL_ROUTE)
-      return Response.json(
-        { error: "There is nothing at this address." },
-        {
-          status: 404,
-          headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
-        },
-      );
-    return handleLabel(request, {
-      model: undefined,
-      rates: NOT_OPEN,
-      address: request.headers.get("CF-Connecting-IP") ?? undefined,
-      limits: LABEL_LIMITS,
-      now: Date.now,
-      log: (line, level) => (level === "warn" ? console.error(line) : console.log(line)),
-    });
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === LABEL_ROUTE)
+      return request.method === "POST"
+        ? refuse(503, LABEL_SAYS.none)
+        : refuse(405, LABEL_SAYS.method);
+    const page = request.method === "GET" || request.method === "HEAD";
+    if (!page || url.pathname.startsWith("/v1/") || url.pathname.startsWith("/assets/"))
+      return refuse(404, "There is nothing at this address.");
+    return env.ASSETS.fetch(
+      new Request(new URL("/", url), { method: request.method, headers: request.headers }),
+    );
   },
 };

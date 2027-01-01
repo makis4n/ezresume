@@ -66,7 +66,7 @@ describe("the page's build", () => {
         ...Object.values(VALUES),
         // What the Worker alone says, and its address header.
         "There is nothing at this address",
-        "the route is not open yet",
+        "The reading service has no model to ask",
         "CF-Connecting-IP",
       ])
         expect(text.includes(needle), `${needle} in ${path}`).toBe(false);

@@ -28,9 +28,16 @@ afterEach(() => {
 });
 
 /** A site that serves `files`, with the policy or another, its route answering with `route`. */
-async function site(files: Record<string, string>, policy = POLICY, route = 405): Promise<string> {
+async function site(
+  files: Record<string, string>,
+  policy = POLICY,
+  route = 405,
+  missing = 404,
+): Promise<string> {
   server = createServer((request, response) => {
     if (request.url === "/v1/label") return void response.writeHead(route).end();
+    if (request.url === "/assets/of-another-build.js")
+      return void response.writeHead(missing).end();
     // An address with no file is the page, as on the hosted editor.
     const text = files[request.url?.slice(1) || "index.html"] ?? files["index.html"];
     response.writeHead(200, { "Content-Security-Policy": policy }).end(text);
@@ -52,9 +59,10 @@ describe("whether a site serves a build", () => {
   });
 
   it("says when the policy was lost, or the route is not the Worker's", async () => {
-    const at = await site(BUILD, "default-src *", 200);
+    const at = await site(BUILD, "default-src *", 200, 200);
     const problems = await siteProblems(at, folder);
     expect(problems).toContain(`${at}/ does not carry the build's policy`);
     expect(problems).toContain("GET /v1/label answered 200, not 405");
+    expect(problems).toContain("GET /assets/of-another-build.js answered 200, not 404");
   });
 });

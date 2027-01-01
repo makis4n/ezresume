@@ -6,28 +6,61 @@ import worker from "./index";
 
 const SITE = "https://editor.example";
 
+/** The build's files, which hold the page alone and note what they are asked. */
+function files() {
+  const asked: string[] = [];
+  return {
+    asked,
+    env: {
+      ASSETS: {
+        fetch: async (request: Request) => {
+          asked.push(`${request.method} ${new URL(request.url).pathname}`);
+          return new Response("the page");
+        },
+      },
+    },
+  };
+}
+
 describe("the hosted editor's Worker", () => {
-  it("refuses to read a PDF until the route is opened, without reading what it is sent", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it("says it has no model to read a PDF, without reading what it is sent", async () => {
     const read = vi.fn();
     const body = new ReadableStream({ pull: read }, { highWaterMark: 0 });
     const reply = await worker.fetch(
       new Request(`${SITE}${LABEL_ROUTE}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
+        headers: { "Content-Type": "application/json" },
         body,
         duplex: "half",
       } as RequestInit),
+      files().env,
     );
-    expect(reply.status).toBe(429);
-    expect(await reply.json()).toEqual({ error: LABEL_SAYS.uncounted });
+    // The page says "not set up" of a 503, and "busy, try again" of a 429, which would be untrue.
+    expect(reply.status).toBe(503);
+    expect(await reply.json()).toEqual({ error: LABEL_SAYS.none });
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("has nothing at any other address it is run for", async () => {
-    const reply = await worker.fetch(new Request(`${SITE}/v1/name`, { method: "POST" }));
-    expect(reply.status).toBe(404);
-    expect(reply.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  it("has nothing to keep for a file of another build, or at another address of the service", async () => {
+    const { env, asked } = files();
+    for (const [method, path] of [
+      ["GET", "/assets/editor-of-another-build.js"],
+      ["POST", "/v1/name"],
+      ["GET", "/v1/name"],
+      ["POST", "/anything"],
+    ] as const) {
+      const reply = await worker.fetch(new Request(`${SITE}${path}`, { method }), env);
+      expect(reply.status, path).toBe(404);
+      expect(reply.headers.get("Cache-Control"), path).toBe("no-store");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("shows the app's page at any other address", async () => {
+    const { env, asked } = files();
+    const reply = await worker.fetch(new Request(`${SITE}/somewhere/else?x=1`), env);
+    expect(await reply.text()).toBe("the page");
+    expect(asked).toEqual(["GET /"]);
   });
 });
 
@@ -51,6 +84,10 @@ describe("the policy of the hosted editor's files", () => {
     }
     for (const name of ["frame-ancestors", "object-src", "base-uri"])
       expect(policy.get(name), name).toEqual(["'none'"]);
+  });
+
+  it("lets nothing be written into the page on its way", () => {
+    expect(headers).toMatch(/^\/\n {2}Cache-Control: .*\bno-transform$/m);
   });
 
   it("is one the page keeps: no inline script, style or handler in it", () => {

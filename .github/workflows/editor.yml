@@ -12,6 +12,8 @@ on:
       - "biome.json"
       - "tsconfig.base.json"
       - ".github/workflows/editor.yml"
+  # By hand, from main: checks it and deploys it again.
+  workflow_dispatch:
   pull_request:
     paths:
       - "apps/editor/**"
@@ -26,11 +28,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older run; every push to main gets its own group, so
-# each merge keeps its result.
+# A newer push to a pull request cancels the older run. Every push to main gets its own group, so each
+# merge keeps its result, and nothing of main's is cancelled, which could be halfway through a deploy.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -81,7 +83,7 @@ jobs:
   # The hosted editor, at https://ezresume.dev (decisions 0102 and 0114): from main alone, and only
   # once everything above has passed for the same commit.
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -101,15 +103,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A commit that is no longer main's head is not deployed, so that the site only moves forward:
-      # the newer one deploys itself.
-      - name: Is this still main's head?
+      # A commit is not deployed when main has moved on to another editor, so that the site only moves
+      # forward: the newer commit deploys itself. One that touched nothing of the editor's starts no
+      # run, so it does not count. The paths are the triggers' above.
+      - name: Is this still main's editor?
         id: head
         run: |
-          head=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
-          test -n "$head"
-          if [ "$head" = "$GITHUB_SHA" ]; then current=true; else current=false; fi
-          echo "main is at $head: deploy is $current."
+          git fetch --quiet --depth=1 origin refs/heads/main
+          changed=0
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- apps/editor packages package.json pnpm-lock.yaml \
+            pnpm-workspace.yaml biome.json tsconfig.base.json .github/workflows/editor.yml || changed=$?
+          case $changed in
+            0) current=true ;;
+            1) current=false ;;
+            *) exit "$changed" ;;
+          esac
+          echo "main is at $(git rev-parse FETCH_HEAD): deploy is $current."
+          if [ "$current" = false ]; then
+            echo "::notice::Not deployed: main has a newer editor, whose own run deploys it."
+          fi
           echo "current=$current" >> "$GITHUB_OUTPUT"
       - if: steps.head.outputs.current == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -139,7 +151,7 @@ jobs:
         run: |
           state=$(node apps/editor/scripts/hosted-engine.ts state "$VITE_ENGINE_URL")
           if [ "$state" != "done" ]; then
-            echo "::error::This engine's files are not up ($state): run the files workflow, then this job again."
+            echo "::error::This engine's files are not up ($state): run the files workflow, then this one by hand from main."
             exit 1
           fi
       - if: steps.head.outputs.current == 'true'
