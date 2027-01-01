@@ -9,9 +9,9 @@
  * buckets of its /48, which one subscriber may be given whole, and an IPv4 address written as IPv6
  * on its IPv4 address's.
  *
- * The buckets are kept in a `RateStore`, by address: memory in the dev server and the tests, KV on
- * Pages (`kv.ts`), where two requests at once can read the same buckets, so that the limit there
- * holds roughly; decision 0028 says what milestone 5 puts in its place. A store that fails, to read
+ * The buckets are kept in a `RateStore`, by address: memory in the dev server and the tests, and
+ * `kv.ts`, where two requests at once can read the same buckets, so that the limit there holds
+ * roughly; the hosted route has none until decision 0103's Durable Object. A store that fails, to read
  * or to write, lets the request through uncounted, and says so, rather than refuse every address
  * for what is no address's doing, unless its caller refuses it instead, as the label route does
  * (`label.ts`). This file holds no Node and no Workers code: it runs in both.

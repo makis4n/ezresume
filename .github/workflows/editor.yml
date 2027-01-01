@@ -12,6 +12,8 @@ on:
       - "biome.json"
       - "tsconfig.base.json"
       - ".github/workflows/editor.yml"
+  # By hand, from main: checks it and deploys it again.
+  workflow_dispatch:
   pull_request:
     paths:
       - "apps/editor/**"
@@ -26,11 +28,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the older run; every push to main gets its own group, so
-# each merge keeps its result.
+# A newer push to a pull request cancels the older run. Every push to main gets its own group, so each
+# merge keeps its result, and nothing of main's is cancelled, which could be halfway through a deploy.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -67,8 +69,7 @@ jobs:
       - run: pnpm check
       - run: pnpm typecheck
       - run: pnpm test
-      # Built with no VITE_ variables set, so it is for inspection, not for deploying: nothing is
-      # deployed until the engine and TeX Live are on R2 (decision 0029).
+      # Built with no VITE_ variables set, so it is for inspection: the deploy job makes its own.
       - run: pnpm build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -78,3 +79,90 @@ jobs:
           retention-days: 14
           # A re-run of the job uploads again under the same name.
           overwrite: true
+
+  # The hosted editor, at https://ezresume.dev (decisions 0102 and 0114): from main alone, and only
+  # once everything above has passed for the same commit.
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deploy at a time, each finished before the next begins.
+    concurrency:
+      group: deploy-editor
+      cancel-in-progress: false
+    defaults:
+      run:
+        # Named, bash also stops at a failure in the middle of a pipe.
+        shell: bash
+    env:
+      SITE: https://ezresume.dev
+      # Every value a build takes is public, since it ends up in the page (`.env.example`).
+      VITE_ENGINE_URL: https://files.ezresume.dev/engine/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A commit is not deployed when main has moved on to another editor, so that the site only moves
+      # forward: the newer commit deploys itself. One that touched nothing of the editor's starts no
+      # run, so it does not count. The paths are the triggers' above.
+      - name: Is this still main's editor?
+        id: head
+        run: |
+          git fetch --quiet --depth=1 origin refs/heads/main
+          changed=0
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- apps/editor packages package.json pnpm-lock.yaml \
+            pnpm-workspace.yaml biome.json tsconfig.base.json .github/workflows/editor.yml || changed=$?
+          case $changed in
+            0) current=true ;;
+            1) current=false ;;
+            *) exit "$changed" ;;
+          esac
+          echo "main is at $(git rev-parse FETCH_HEAD): deploy is $current."
+          if [ "$current" = false ]; then
+            echo "::notice::Not deployed: main has a newer editor, whose own run deploys it."
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+      - if: steps.head.outputs.current == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.head.outputs.current == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - if: steps.head.outputs.current == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.head.outputs.current == 'true'
+        id: fontreader
+        run: echo "opentype=$(node -p "require('./apps/editor/node_modules/opentype.js/package.json').version")" >> "$GITHUB_OUTPUT"
+      # The engine the tests ran on, whose manifest the build carries.
+      - if: steps.head.outputs.current == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/editor/.engine
+            !apps/editor/.engine/downloads
+          key: engine-${{ hashFiles('apps/editor/scripts/fetch-engine.ts', 'apps/editor/scripts/containers.ts', 'apps/editor/scripts/fontconfig.ts', 'apps/editor/scripts/tlpdb.ts', 'apps/editor/scripts/fontmaps.ts', 'apps/editor/src/page/fontmap.ts', 'apps/editor/scripts/fonttable.ts') }}-opentype-${{ steps.fontreader.outputs.opentype }}
+      - if: steps.head.outputs.current == 'true'
+        run: pnpm --filter @resume-tools/editor fetch-engine
+      # A build goes online only when the files it will ask for are up, and are this engine's.
+      - if: steps.head.outputs.current == 'true'
+        name: Are this engine's files up?
+        run: |
+          state=$(node apps/editor/scripts/hosted-engine.ts state "$VITE_ENGINE_URL")
+          if [ "$state" != "done" ]; then
+            echo "::error::This engine's files are not up ($state): run the files workflow, then this one by hand from main."
+            exit 1
+          fi
+      - if: steps.head.outputs.current == 'true'
+        run: pnpm --filter @resume-tools/editor build
+      - if: steps.head.outputs.current == 'true'
+        name: Deploy
+        run: pnpm --filter @resume-tools/editor exec wrangler deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+      - if: steps.head.outputs.current == 'true'
+        name: Is the site the build just deployed?
+        run: node apps/editor/scripts/check-site.ts "$SITE" apps/editor/dist

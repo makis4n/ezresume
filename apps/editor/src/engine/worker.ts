@@ -15,6 +15,7 @@
  * second pass, item 16) runs with it, loaded with it.
  */
 
+import "../no-eval";
 import type { PagePdf } from "../import/bridge";
 import type { Upload } from "../import/intake";
 import type { ImportOutcome, ImportProgress, ImportStage } from "../import/run";

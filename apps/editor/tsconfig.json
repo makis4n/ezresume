@@ -6,6 +6,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "scripts", "vite.config.ts", "vitest.integration.config.ts"],
-  "exclude": ["functions"]
+  "include": ["src", "scripts", "worker", "vite.config.ts", "vitest.integration.config.ts"]
 }

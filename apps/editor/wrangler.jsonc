@@ -1,0 +1,22 @@
+// The hosted editor: one Worker at https://ezresume.dev (decisions 0101 and 0114), deployed by the
+// editor workflow's deploy job. The headers of the app's files are in public/_headers.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ezresume",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  // The build's files, which cost no request and run no code. An address with no file is the
+  // Worker's to answer: with the app's page, or a 404 for a file another build had.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": ["/v1/*"]
+  },
+  "routes": [{ "pattern": "ezresume.dev", "custom_domain": true }],
+  // One address, and no other that serves the same editor: no *.workers.dev and no previews.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Nothing of a request is kept, not even the route's fixed log lines (decision 0103).
+  "observability": { "enabled": false }
+}

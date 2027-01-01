@@ -1,7 +1,7 @@
 /**
  * The service's store on Cloudflare KV (milestone 3 item 10, decision 0028): the rate limit's
- * buckets, in the namespace the label route's Pages Function is bound to, `LABEL_KV`, under its
- * prefix. It takes any store with KV's `get` and `put`, which Workers' `KVNamespace` is, so it is
+ * buckets, in a namespace the route's host is bound to, under its prefix. The hosted Worker binds
+ * none (`worker/index.ts`), and a Durable Object takes this store's place with decision 0103. It takes any store with KV's `get` and `put`, which Workers' `KVNamespace` is, so it is
  * written and tested without the Workers runtime. The first pass's answer and preamble caches in
  * KV went with the naming step (decision 0063).
  *

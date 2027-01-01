@@ -1,7 +1,7 @@
 /**
  * The reading service's route that labels a PDF's lines (milestone 3 second pass, item 13):
  * `POST /v1/label`, one handler written against the fetch API, which the dev server's middleware
- * (`scripts/serve-label.ts`) and a Cloudflare Pages Function (`functions/v1/label.ts`) both serve,
+ * (`scripts/serve-label.ts`) and the hosted editor's Worker (`worker/index.ts`) both serve,
  * as the first pass's naming service's was (decision 0028). It imports neither Node, nor Vite, nor
  * the Workers runtime: its host hands it the model or none, the client's address, a store for the
  * rate limit's buckets, the limits, a clock and a log.
