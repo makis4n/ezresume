@@ -2,9 +2,9 @@
 # ghcr.io/makis4n/resume-tools-ats; for development, run `uv run ats-serve` instead.
 # Base images are pinned by digest, with the tag alongside for reading.
 
-FROM ghcr.io/astral-sh/uv:0.12.21@sha256:a7aed3216253ee804de3e2d8afa5073baa1a177335345d43845cd4165e43b711 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS build
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 # The image's own Python, not one uv downloads, and a venv that holds its own copy of the package
 # so that it is the only thing the final stage needs.
@@ -16,7 +16,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 RUN groupadd --system --gid 10001 ats \
   && useradd --system --no-create-home --uid 10001 --gid 10001 ats
 COPY --from=build /app/.venv /app/.venv
