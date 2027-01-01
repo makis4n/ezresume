@@ -46,3 +46,5 @@ apps/editor/spike/web/
 
 # Worktrees the desktop app creates for background agents
 .claude/worktrees/
+# wrangler's local state.
+.wrangler/

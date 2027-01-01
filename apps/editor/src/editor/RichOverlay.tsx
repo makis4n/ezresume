@@ -36,7 +36,14 @@ import {
   useEditor,
   useEditorState,
 } from "@tiptap/react";
-import { type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { linkAddress } from "../templates/generate";
 import type { Fold } from "../tex/fields";
 import type { Command } from "./document";
@@ -513,6 +520,29 @@ export function RichOverlay({
   const editor = useEditor(options);
   const state = useEditorState({ editor, selector: ({ editor }) => editorState(editor) });
 
+  /** Whether the page takes a stylesheet made in code, as every browser the editor is for does. */
+  const ADOPTS = typeof document !== "undefined" && "adoptedStyleSheets" in document;
+
+  /**
+   * Put the editor's rules on the page for as long as it is open, in a stylesheet made in code: the
+   * hosted editor's policy takes no `<style>` element (decision 0101), and leaves such a one alone. It
+   * is there before anything of the editor is measured, as the element would be. Where a page takes no
+   * such stylesheet, as in the tests' DOM, the editor writes the element.
+   */
+  function useAdopted(rules: string) {
+    const sheet = useRef<CSSStyleSheet | undefined>(undefined);
+    useInsertionEffect(() => {
+      if (!ADOPTS) return;
+      const own = new CSSStyleSheet();
+      sheet.current = own;
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, own];
+      return () => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((each) => each !== own);
+      };
+    }, []);
+    useInsertionEffect(() => sheet.current?.replaceSync(rules), [rules]);
+  }
+
   /** Open the link popover, when there is a link to edit or text to make one. */
   const openLink = () => {
     if (editor.state.selection.empty && !editor.isActive("link")) return;
@@ -573,6 +603,8 @@ export function RichOverlay({
       }))
     : [];
   const extents = frame ? frame.widths.map((width, k) => indentOf(frame, k) + width) : [];
+  const rules = styleFor(scope, family, looks, frame, folded);
+  useAdopted(rules);
   return (
     <div
       ref={wrapper}
@@ -597,7 +629,7 @@ export function RichOverlay({
         if (event.target === event.currentTarget) event.preventDefault();
       }}
     >
-      <style>{styleFor(scope, family, looks, frame, folded)}</style>
+      {ADOPTS ? null : <style>{rules}</style>}
       {/* The lines' white, under the text, as wide as TeX's lines, which hides the page's glyphs
           under them and nothing beside them, such as a label before the field's first line. */}
       <div aria-hidden style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}>

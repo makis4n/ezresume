@@ -54,19 +54,19 @@ describe("the page's build", () => {
     }
   }, 300_000);
 
-  test("holds neither the service's key's variables nor the functions folder", () => {
+  test("holds neither the service's key's variables nor the Worker's code", () => {
     const files = filesUnder(out);
     expect(files.map((file) => relative(out, file))).toContain("index.html");
     for (const file of files) {
       const path = relative(out, file);
-      expect(path).not.toMatch(/functions/);
+      expect(path).not.toMatch(/worker\/index/);
       const text = readFileSync(file, "latin1");
       for (const needle of [
         ...Object.keys(VALUES),
         ...Object.values(VALUES),
-        // What the Pages Function alone names: its export, its binding and its address header.
-        "onRequestPost",
-        "LABEL_KV",
+        // What the Worker alone says, and its address header.
+        "There is nothing at this address",
+        "the route is not open yet",
         "CF-Connecting-IP",
       ])
         expect(text.includes(needle), `${needle} in ${path}`).toBe(false);

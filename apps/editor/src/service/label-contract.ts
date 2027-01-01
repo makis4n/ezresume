@@ -6,7 +6,7 @@
  * list, in the lines' order. Both sides check what they receive against these schemas, so that a
  * reply of another form is never taken for one.
  *
- * Pure: no Node, no DOM, no Workers runtime, so the page, the dev server and the Pages Function all
+ * Pure: no Node, no DOM, no Workers runtime, so the page, the dev server and the Worker all
  * take it.
  */
 

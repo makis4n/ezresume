@@ -1,7 +1,7 @@
 /**
  * The service's models, from its host's variables (milestone 3 item 10, decision 0028): the dev
  * server's, which Vite's `loadEnv` reads from the editor's `.env` files and environment, and the
- * Pages Function's environment. Claude is asked first and SoCLaaS behind it (decision 0109):
+ * Worker's environment. Claude is asked first and SoCLaaS behind it (decision 0109):
  * `ANTHROPIC_API_KEY` is Claude's key, and `PDF_LABEL_CLAUDE_MODEL` picks its model by its id,
  * `CLAUDE_MODEL` when unset; `SOCLAAS_API_KEY` is SoCLaaS's (decision 0036), and `PDF_LABEL_MODEL`
  * picks its model, `DEFAULT_MODEL` when unset. `pdf-model` reads the same keys. With one key alone,

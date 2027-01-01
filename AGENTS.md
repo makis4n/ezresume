@@ -51,7 +51,8 @@ Conventional Commits with the area as scope:
 
 - Fill in `.github/PULL_REQUEST_TEMPLATE.md`, including the area checkboxes.
 - CI must be green. CI runs exactly the commands listed below, so run them first.
-- Squash merge only. Do not merge on someone's behalf unless they asked.
+- Squash merge only. Do not merge on someone's behalf unless they asked. A merge that touches the
+  editor deploys it to the public site (decision 0114).
 
 ## Commands that must pass
 

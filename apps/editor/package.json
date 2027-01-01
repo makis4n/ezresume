@@ -12,7 +12,7 @@
     "spike-outline": "node scripts/spike-outline.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p functions",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run",
     "test:integration": "node scripts/test-integration.ts",
     "spike-pdf": "node scripts/spike-pdf.ts",

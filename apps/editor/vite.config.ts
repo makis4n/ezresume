@@ -28,10 +28,13 @@ export default defineConfig({
     // Every font and picture stays a file of its own: the hosted editor's policy takes none written
     // into the stylesheet as a `data:` address (decision 0101).
     assetsInlineLimit: 0,
+    // Modules run in the order they are imported, across chunks too, so that `src/no-eval.ts` is
+    // set before any schema is made.
+    rolldownOptions: { output: { strictExecutionOrder: true } },
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts", "worker/**/*.test.ts"],
     // The integration tests need the local Supabase stack and run on their own, through
     // `test:integration` (decision 0096), so `pnpm test` never needs Docker.
     exclude: [...configDefaults.exclude, "src/**/*.integration.test.ts"],
