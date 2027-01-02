@@ -540,7 +540,7 @@ their numbers.
    if Cloudflare does not compress it on the way. Done when a production build served by
    `vite preview` compiles each built-in template from the hosted files in a clean browser
    profile, a second load fetches them from the cache, and the numbers are in the pull request.
-3. [ ] **The app on a Worker.** `wrangler.jsonc`, the reading route moved from `functions/` into the
+3. [x] **The app on a Worker.** `wrangler.jsonc`, the reading route moved from `functions/` into the
    Worker's entry, `_headers`, the single-page fallback, observability off, and the `deploy` job.
    The route goes up with the app and, with no rate store and no provider bound yet, refuses
    every request, so the rules read every PDF. Done when `main`'s build is at `https://<domain>`;
